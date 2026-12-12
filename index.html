@@ -3,277 +3,283 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>SKYFALL ARENA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SKYFALL ARENA — Enter the Arena</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+
 <style>
-*{box-sizing:border-box}
+*{box-sizing:border-box;margin:0;padding:0}
+
 body{
- margin:0;overflow:hidden;background:#06101e;color:white;
- font-family:Arial,sans-serif;touch-action:none
+  min-height:100vh;
+  overflow-x:hidden;
+  color:white;
+  font-family:'Rajdhani',sans-serif;
+  background:
+    radial-gradient(ellipse at 50% 42%,#123b70 0%,transparent 42%),
+    radial-gradient(ellipse at 15% 90%,#24105c 0%,transparent 40%),
+    linear-gradient(145deg,#030711,#071426 55%,#030610);
 }
-canvas{display:block;width:100vw;height:100dvh}
-#hud{position:fixed;inset:0;pointer-events:none}
-#title{
- position:absolute;top:18px;left:16px;
- color:#5deaff;font-weight:900;letter-spacing:3px;
- text-shadow:0 0 15px #00bfff
+
+body:before{
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  opacity:.22;
+  background-image:
+    linear-gradient(#46bfff18 1px,transparent 1px),
+    linear-gradient(90deg,#46bfff18 1px,transparent 1px);
+  background-size:48px 48px;
+  mask-image:linear-gradient(transparent,black,transparent);
 }
-#stats{position:absolute;top:18px;right:16px;text-align:right;font-size:12px}
-#health{color:#55ffb0}
-#controls{
- position:absolute;bottom:25px;left:20px;right:20px;
- display:flex;justify-content:space-between;align-items:end
+
+header{
+  position:relative;
+  z-index:5;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:25px 7%;
 }
-#stick{
- width:115px;height:115px;border:2px solid #65eaff88;
- border-radius:50%;background:#16456b66;pointer-events:auto;
- position:relative
+
+.logo{
+  font-family:'Orbitron',sans-serif;
+  font-weight:900;
+  font-size:clamp(17px,3vw,25px);
+  letter-spacing:3px;
+  text-shadow:0 0 18px #25baff;
 }
-#knob{
- width:42px;height:42px;border-radius:50%;
- background:#65eaff;position:absolute;left:34px;top:34px;
- box-shadow:0 0 15px #00cfff
+
+.logo span{color:#30cfff}
+
+.status{
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;
+  letter-spacing:2px;
+  color:#7fffdc;
+  border:1px solid #45ffcc66;
+  padding:9px 13px;
+  background:#12ffc011;
+  box-shadow:0 0 18px #00ffc022;
 }
-.buttons{display:flex;gap:12px;pointer-events:auto}
-button{
- width:66px;height:66px;border-radius:50%;
- border:2px solid #78eaff;background:#123d60;color:white;
- font-weight:bold;font-size:12px
+
+main{
+  min-height:78vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:25px 18px 70px;
+  position:relative;
 }
-button:active{background:#087fa5}
-#hint{
- position:absolute;bottom:155px;width:100%;text-align:center;
- font-size:11px;color:#b9eaff
+
+.content{position:relative;z-index:2;width:100%;max-width:850px}
+
+.eyebrow{
+  font-family:'Orbitron',sans-serif;
+  color:#60dfff;
+  letter-spacing:5px;
+  font-size:11px;
+  margin-bottom:22px;
+  text-shadow:0 0 15px #00aaff;
+}
+
+h1{
+  font-family:'Orbitron',sans-serif;
+  font-weight:900;
+  font-size:clamp(42px,9vw,100px);
+  line-height:.98;
+  letter-spacing:-4px;
+  text-transform:uppercase;
+  text-shadow:0 7px 0 #07152b,0 0 35px #168fff99;
+}
+
+h1 span{
+  display:block;
+  color:#42d7ff;
+  -webkit-text-stroke:1px #b8f5ff;
+  text-shadow:0 0 15px #00bfff,0 0 55px #087cff;
+}
+
+.subtitle{
+  margin:25px auto 34px;
+  max-width:540px;
+  font-size:21px;
+  color:#b8cce5;
+  letter-spacing:1px;
+}
+
+.portal{
+  position:absolute;
+  width:min(65vw,480px);
+  aspect-ratio:1;
+  left:50%;
+  top:48%;
+  transform:translate(-50%,-50%);
+  border-radius:50%;
+  border:2px solid #25caff55;
+  box-shadow:0 0 35px #00aaff44,inset 0 0 45px #00aaff33;
+  animation:pulse 3s ease-in-out infinite;
+  pointer-events:none;
+}
+
+.portal:before,.portal:after{
+  content:"";
+  position:absolute;
+  inset:9%;
+  border-radius:50%;
+  border:2px dashed #7a58ff99;
+  animation:spin 24s linear infinite;
+}
+
+.portal:after{
+  inset:20%;
+  border:3px solid #39d9ff55;
+  border-left-color:#8b55ff;
+  border-right-color:#8b55ff;
+  animation:spin 12s linear infinite reverse;
+}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{
+  0%,100%{opacity:.55;scale:.96}
+  50%{opacity:1;scale:1.04}
+}
+
+.buttons{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:17px;
+  flex-wrap:wrap;
+}
+
+.btn{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:225px;
+  padding:19px 28px;
+  text-decoration:none;
+  text-transform:uppercase;
+  font-family:'Orbitron',sans-serif;
+  font-size:13px;
+  font-weight:900;
+  letter-spacing:2px;
+  overflow:hidden;
+  transform:skewX(-5deg);
+  transition:.22s ease;
+}
+
+.btn span{transform:skewX(5deg);position:relative;z-index:2}
+
+.btn:before{
+  content:"";
+  position:absolute;
+  top:0;
+  left:-120%;
+  width:70%;
+  height:100%;
+  transform:skewX(-25deg);
+  background:linear-gradient(90deg,transparent,#ffffff99,transparent);
+  transition:.55s;
+}
+
+.btn:hover:before{left:150%}
+.btn:hover{transform:skewX(-5deg) translateY(-5px) scale(1.04)}
+.btn:active{transform:skewX(-5deg) scale(.96)}
+
+.play{
+  color:#03101e;
+  background:linear-gradient(110deg,#8af2ff,#21baff 55%,#477cff);
+  border:1px solid #baf7ff;
+  box-shadow:0 0 15px #00bfff,0 0 40px #008cff88,0 7px 0 #1260a8;
+}
+
+.install{
+  color:white;
+  background:linear-gradient(110deg,#642bba,#282c88 55%,#087eaa);
+  border:1px solid #a68aff;
+  box-shadow:0 0 18px #824dff88,0 7px 0 #251b64;
+}
+
+.note{
+  margin-top:35px;
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;
+  letter-spacing:3px;
+  color:#7697b7;
+}
+
+footer{
+  position:relative;
+  z-index:2;
+  text-align:center;
+  padding:20px;
+  color:#55718f;
+  font-size:12px;
+  letter-spacing:2px;
+}
+
+@media(max-width:520px){
+  header{padding:20px 5%}
+  .status{font-size:8px}
+  h1{letter-spacing:-2px}
+  .subtitle{font-size:18px}
+  .buttons{flex-direction:column}
+  .btn{width:min(90%,320px)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
 </head>
+
 <body>
-<canvas id="game"></canvas>
-<div id="hud">
- <div id="title">SKYFALL ARENA</div>
- <div id="stats">
-  <div id="health">VIE : 100</div>
-  <div id="score">ÉLIMINATIONS : 0</div>
- </div>
- <div id="hint">JOYSTICK : BOUGER · GLISSE : REGARDER</div>
- <div id="controls">
-  <div id="stick"><div id="knob"></div></div>
-  <div class="buttons">
-   <button id="power">ARC</button>
-   <button id="fire">FEU</button>
-  </div>
- </div>
-</div>
+<header>
+  <div class="logo">SKYFALL <span>ARENA</span></div>
+  <div class="status">● SYSTEM ONLINE</div>
+</header>
 
-<script>
-const canvas=document.getElementById("game");
-const ctx=canvas.getContext("2d");
+<main>
+  <div class="portal"></div>
 
-let W,H,dpr;
-function resize(){
- dpr=Math.min(devicePixelRatio||1,2);
- W=innerWidth;H=innerHeight;
- canvas.width=W*dpr;canvas.height=H*dpr;
- ctx.setTransform(dpr,0,0,dpr,0,0);
-}
-addEventListener("resize",resize);
-resize();
+  <section class="content">
+    <div class="eyebrow">THE NEXT BATTLE BEGINS</div>
 
-let player={x:0,z:0};
-let angle=0;
-let move={x:0,y:0};
-let score=0,health=100,flash=0;
+    <h1>
+      ENTER THE
+      <span>ARENA</span>
+    </h1>
 
-let enemies=[];
-for(let i=0;i<9;i++){
- enemies.push({
-  x:(Math.random()-.5)*18,
-  z:8+Math.random()*22,
-  alive:true
- });
-}
+    <p class="subtitle">
+      Prépare-toi. Le champ de bataille t'attend.
+      Une nouvelle légende commence ici.
+    </p>
 
-function project(x,y,z){
- let dx=x-player.x,dz=z-player.z;
- let ca=Math.cos(angle),sa=Math.sin(angle);
- let rx=dx*ca-dz*sa;
- let rz=dx*sa+dz*ca;
- if(rz<.2)return null;
- let f=Math.min(W,H)*.8;
- return {
-  x:W/2+rx*f/rz,
-  y:H*.48-y*f/rz,
-  s:f/rz,
-  depth:rz
- };
-}
+    <div class="buttons">
+    <a class="btn play" href="demo.html">
+        <span>⚡ JOUER MAINTENANT</span>
+      </a>
 
-function draw(){
- ctx.fillStyle="#071626";
- ctx.fillRect(0,0,W,H);
+      <a class="btn install" href="#install">
+        <span>⬇ INSTALLER LE JEU</span>
+      </a>
+    </div>
 
- let sky=ctx.createLinearGradient(0,0,0,H*.55);
- sky.addColorStop(0,"#050d1c");
- sky.addColorStop(1,"#164a69");
- ctx.fillStyle=sky;
- ctx.fillRect(0,0,W,H*.55);
+    <div class="note" id="install">
+      MOBILE EXPERIENCE — COMING SOON
+    </div>
+  </section>
+</main>
 
- ctx.fillStyle="#0a1a29";
- ctx.fillRect(0,H*.55,W,H*.45);
-
- // Sol futuriste
- for(let i=0;i<12;i++){
-  let y=H*.55+i*i*H*.003;
-  ctx.strokeStyle="#147b9a";
-  ctx.beginPath();
-  ctx.moveTo(0,y);
-  ctx.lineTo(W,y);
-  ctx.stroke();
- }
-
- for(let i=-8;i<=8;i++){
-  ctx.strokeStyle="#12617d";
-  ctx.beginPath();
-  ctx.moveTo(W/2+i*30,H*.55);
-  ctx.lineTo(W/2+i*150,H);
-  ctx.stroke();
- }
-
- // Structures de l'arène
- for(let i=0;i<12;i++){
-  let x=(i-6)*3;
-  let p=project(x,0,18);
-  if(!p)continue;
-  let size=p.s*.7;
-  ctx.fillStyle="#123b55";
-  ctx.fillRect(p.x-size/2,p.y-p.s*2,size,p.s*2);
-  ctx.fillStyle="#27c8e8";
-  ctx.fillRect(p.x-size/2,p.y-p.s*2,size,3);
- }
-
- // Ennemis
- for(let e of enemies){
-  if(!e.alive)continue;
-  let p=project(e.x,0,e.z);
-  if(!p)continue;
-  let s=p.s;
-  ctx.fillStyle="#ff426b";
-  ctx.beginPath();
-  ctx.arc(p.x,p.y-s*1.6,s*.25,0,Math.PI*2);
-  ctx.fill();
-  ctx.fillStyle="#253d5b";
-  ctx.fillRect(p.x-s*.3,p.y-s*1.4,s*.6,s*1.2);
-  ctx.fillStyle="#ff7291";
-  ctx.fillRect(p.x-s*.3,p.y-s*1.4,s*.6,3);
- }
-
- // Arme et viseur
- ctx.fillStyle="#1a9cbb";
- ctx.fillRect(W*.48,H*.82,W*.04,H*.15);
- ctx.strokeStyle="#a5f8ff";
- ctx.lineWidth=2;
- ctx.beginPath();
- ctx.moveTo(W/2-9,H*.48);
- ctx.lineTo(W/2+9,H*.48);
- ctx.moveTo(W/2,H*.48-9);
- ctx.lineTo(W/2,H*.48+9);
- ctx.stroke();
-
- if(flash>0){
-  ctx.fillStyle="rgba(50,220,255,"+flash+")";
-  ctx.fillRect(0,0,W,H);
-  flash*=.8;
- }
- requestAnimationFrame(draw);
-}
-draw();
-
-let previous=performance.now();
-function update(t){
- let dt=Math.min((t-previous)/1000,.04);
- previous=t;
- player.x+=(-Math.sin(angle)*move.y+Math.cos(angle)*move.x)*5*dt;
- player.z+=(-Math.cos(angle)*move.y-Math.sin(angle)*move.x)*5*dt;
- requestAnimationFrame(update);
-}
-requestAnimationFrame(update);
-
-// Joystick
-const stick=document.getElementById("stick");
-const knob=document.getElementById("knob");
-let stickId=null;
-
-function joystick(e){
- let r=stick.getBoundingClientRect();
- let x=e.clientX-r.left-r.width/2;
- let y=e.clientY-r.top-r.height/2;
- let d=Math.hypot(x,y);
- if(d>38){x=x/d*38;y=y/d*38}
- knob.style.transform=`translate(${x}px,${y}px)`;
- move.x=x/38;
- move.y=-y/38;
-}
-stick.addEventListener("pointerdown",e=>{
- stickId=e.pointerId;
- stick.setPointerCapture(stickId);
- joystick(e);
-});
-stick.addEventListener("pointermove",e=>{
- if(e.pointerId===stickId)joystick(e);
-});
-function stopStick(){
- stickId=null;
- move={x:0,y:0};
- knob.style.transform="translate(0,0)";
-}
-stick.addEventListener("pointerup",stopStick);
-stick.addEventListener("pointercancel",stopStick);
-
-// Caméra au doigt
-let lookId=null,lastX=0;
-canvas.addEventListener("pointerdown",e=>{
- if(e.clientX<W*.4)return;
- lookId=e.pointerId;
- lastX=e.clientX;
- canvas.setPointerCapture(lookId);
-});
-canvas.addEventListener("pointermove",e=>{
- if(e.pointerId===lookId){
-  angle+=(e.clientX-lastX)*.006;
-  lastX=e.clientX;
- }
-});
-canvas.addEventListener("pointerup",()=>lookId=null);
-
-// Tir
-document.getElementById("fire").addEventListener("pointerdown",()=>{
- flash=.3;
- let targets=enemies
-  .filter(e=>e.alive)
-  .map(e=>({e,p:project(e.x,0,e.z)}))
-  .filter(o=>o.p&&Math.abs(o.p.x-W/2)<o.p.s*.4+25)
-  .sort((a,b)=>a.p.depth-b.p.depth);
-
- if(targets.length){
-  targets[0].e.alive=false;
-  score++;
-  document.getElementById("score").textContent=
-   "ÉLIMINATIONS : "+score;
- }
-});
-
-// Pouvoir spécial
-document.getElementById("power").addEventListener("pointerdown",()=>{
- flash=.8;
- for(let e of enemies){
-  if(e.alive&&Math.hypot(e.x-player.x,e.z-player.z)<10){
-   e.alive=false;
-   score++;
-  }
- }
- document.getElementById("score").textContent=
-  "ÉLIMINATIONS : "+score;
-});
-</script>
+<footer>
+  SKYFALL ARENA © 2026 — THE BATTLE IS YOURS
+</footer>
 </body>
 </html>
