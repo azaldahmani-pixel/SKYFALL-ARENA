@@ -1,0 +1,285 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SKYFALL ARENA — Enter the Arena</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+
+body{
+  min-height:100vh;
+  overflow-x:hidden;
+  color:white;
+  font-family:'Rajdhani',sans-serif;
+  background:
+    radial-gradient(ellipse at 50% 42%,#123b70 0%,transparent 42%),
+    radial-gradient(ellipse at 15% 90%,#24105c 0%,transparent 40%),
+    linear-gradient(145deg,#030711,#071426 55%,#030610);
+}
+
+body:before{
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  opacity:.22;
+  background-image:
+    linear-gradient(#46bfff18 1px,transparent 1px),
+    linear-gradient(90deg,#46bfff18 1px,transparent 1px);
+  background-size:48px 48px;
+  mask-image:linear-gradient(transparent,black,transparent);
+}
+
+header{
+  position:relative;
+  z-index:5;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:25px 7%;
+}
+
+.logo{
+  font-family:'Orbitron',sans-serif;
+  font-weight:900;
+  font-size:clamp(17px,3vw,25px);
+  letter-spacing:3px;
+  text-shadow:0 0 18px #25baff;
+}
+
+.logo span{color:#30cfff}
+
+.status{
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;
+  letter-spacing:2px;
+  color:#7fffdc;
+  border:1px solid #45ffcc66;
+  padding:9px 13px;
+  background:#12ffc011;
+  box-shadow:0 0 18px #00ffc022;
+}
+
+main{
+  min-height:78vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:25px 18px 70px;
+  position:relative;
+}
+
+.content{position:relative;z-index:2;width:100%;max-width:850px}
+
+.eyebrow{
+  font-family:'Orbitron',sans-serif;
+  color:#60dfff;
+  letter-spacing:5px;
+  font-size:11px;
+  margin-bottom:22px;
+  text-shadow:0 0 15px #00aaff;
+}
+
+h1{
+  font-family:'Orbitron',sans-serif;
+  font-weight:900;
+  font-size:clamp(42px,9vw,100px);
+  line-height:.98;
+  letter-spacing:-4px;
+  text-transform:uppercase;
+  text-shadow:0 7px 0 #07152b,0 0 35px #168fff99;
+}
+
+h1 span{
+  display:block;
+  color:#42d7ff;
+  -webkit-text-stroke:1px #b8f5ff;
+  text-shadow:0 0 15px #00bfff,0 0 55px #087cff;
+}
+
+.subtitle{
+  margin:25px auto 34px;
+  max-width:540px;
+  font-size:21px;
+  color:#b8cce5;
+  letter-spacing:1px;
+}
+
+.portal{
+  position:absolute;
+  width:min(65vw,480px);
+  aspect-ratio:1;
+  left:50%;
+  top:48%;
+  transform:translate(-50%,-50%);
+  border-radius:50%;
+  border:2px solid #25caff55;
+  box-shadow:0 0 35px #00aaff44,inset 0 0 45px #00aaff33;
+  animation:pulse 3s ease-in-out infinite;
+  pointer-events:none;
+}
+
+.portal:before,.portal:after{
+  content:"";
+  position:absolute;
+  inset:9%;
+  border-radius:50%;
+  border:2px dashed #7a58ff99;
+  animation:spin 24s linear infinite;
+}
+
+.portal:after{
+  inset:20%;
+  border:3px solid #39d9ff55;
+  border-left-color:#8b55ff;
+  border-right-color:#8b55ff;
+  animation:spin 12s linear infinite reverse;
+}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{
+  0%,100%{opacity:.55;scale:.96}
+  50%{opacity:1;scale:1.04}
+}
+
+.buttons{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:17px;
+  flex-wrap:wrap;
+}
+
+.btn{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:225px;
+  padding:19px 28px;
+  text-decoration:none;
+  text-transform:uppercase;
+  font-family:'Orbitron',sans-serif;
+  font-size:13px;
+  font-weight:900;
+  letter-spacing:2px;
+  overflow:hidden;
+  transform:skewX(-5deg);
+  transition:.22s ease;
+}
+
+.btn span{transform:skewX(5deg);position:relative;z-index:2}
+
+.btn:before{
+  content:"";
+  position:absolute;
+  top:0;
+  left:-120%;
+  width:70%;
+  height:100%;
+  transform:skewX(-25deg);
+  background:linear-gradient(90deg,transparent,#ffffff99,transparent);
+  transition:.55s;
+}
+
+.btn:hover:before{left:150%}
+.btn:hover{transform:skewX(-5deg) translateY(-5px) scale(1.04)}
+.btn:active{transform:skewX(-5deg) scale(.96)}
+
+.play{
+  color:#03101e;
+  background:linear-gradient(110deg,#8af2ff,#21baff 55%,#477cff);
+  border:1px solid #baf7ff;
+  box-shadow:0 0 15px #00bfff,0 0 40px #008cff88,0 7px 0 #1260a8;
+}
+
+.install{
+  color:white;
+  background:linear-gradient(110deg,#642bba,#282c88 55%,#087eaa);
+  border:1px solid #a68aff;
+  box-shadow:0 0 18px #824dff88,0 7px 0 #251b64;
+}
+
+.note{
+  margin-top:35px;
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;
+  letter-spacing:3px;
+  color:#7697b7;
+}
+
+footer{
+  position:relative;
+  z-index:2;
+  text-align:center;
+  padding:20px;
+  color:#55718f;
+  font-size:12px;
+  letter-spacing:2px;
+}
+
+@media(max-width:520px){
+  header{padding:20px 5%}
+  .status{font-size:8px}
+  h1{letter-spacing:-2px}
+  .subtitle{font-size:18px}
+  .buttons{flex-direction:column}
+  .btn{width:min(90%,320px)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+
+<body>
+<header>
+  <div class="logo">SKYFALL <span>ARENA</span></div>
+  <div class="status">● SYSTEM ONLINE</div>
+</header>
+
+<main>
+  <div class="portal"></div>
+
+  <section class="content">
+    <div class="eyebrow">THE NEXT BATTLE BEGINS</div>
+
+    <h1>
+      ENTER THE
+      <span>ARENA</span>
+    </h1>
+
+    <p class="subtitle">
+      Prépare-toi. Le champ de bataille t'attend.
+      Une nouvelle légende commence ici.
+    </p>
+
+    <div class="buttons">
+      <a class="btn play" href="index.html">
+        <span>⚡ JOUER MAINTENANT</span>
+      </a>
+
+      <a class="btn install" href="#install">
+        <span>⬇ INSTALLER LE JEU</span>
+      </a>
+    </div>
+
+    <div class="note" id="install">
+      MOBILE EXPERIENCE — COMING SOON
+    </div>
+  </section>
+</main>
+
+<footer>
+  SKYFALL ARENA © 2026 — THE BATTLE IS YOURS
+</footer>
+</body>
+</html>
