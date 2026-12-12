@@ -1,0 +1,27 @@
+
+name: Extract SKYFALL ARENA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project
+        run: |
+          unzip -o SKYFALL_ARENA_MOBILE.zip -d .
+          ls -la SKYFALL_ARENA_MOBILE
+
+      - name: Save extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add SKYFALL_ARENA_MOBILE
+          git commit -m "Extract SKYFALL ARENA project" || echo "Nothing to commit"
+          git push
