@@ -4,282 +4,206 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050817">
 <title>SKYFALL ARENA — Enter the Arena</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
 
-body{
-  min-height:100vh;
-  overflow-x:hidden;
-  color:white;
-  font-family:'Rajdhani',sans-serif;
+body {
+  min-height: 100vh;
+  overflow: hidden;
+  font-family: Arial, Helvetica, sans-serif;
+  color: white;
   background:
-    radial-gradient(ellipse at 50% 42%,#123b70 0%,transparent 42%),
-    radial-gradient(ellipse at 15% 90%,#24105c 0%,transparent 40%),
-    linear-gradient(145deg,#030711,#071426 55%,#030610);
+    radial-gradient(ellipse at 50% 45%, #14265b 0%, #080d25 38%, #02030b 78%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
-body:before{
-  content:"";
-  position:fixed;
-  inset:0;
-  pointer-events:none;
-  opacity:.22;
+.stars {
+  position: fixed;
+  inset: 0;
   background-image:
-    linear-gradient(#46bfff18 1px,transparent 1px),
-    linear-gradient(90deg,#46bfff18 1px,transparent 1px);
-  background-size:48px 48px;
-  mask-image:linear-gradient(transparent,black,transparent);
+    radial-gradient(white 1px, transparent 1px),
+    radial-gradient(#55dfff 1px, transparent 1px);
+  background-size: 90px 90px, 140px 140px;
+  background-position: 0 0, 40px 60px;
+  opacity: .35;
+  animation: stars 30s linear infinite;
 }
 
-header{
-  position:relative;
-  z-index:5;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  padding:25px 7%;
+@keyframes stars {
+  to { transform: translateY(90px); }
 }
 
-.logo{
-  font-family:'Orbitron',sans-serif;
-  font-weight:900;
-  font-size:clamp(17px,3vw,25px);
-  letter-spacing:3px;
-  text-shadow:0 0 18px #25baff;
+.content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 25px;
 }
 
-.logo span{color:#30cfff}
-
-.status{
-  font-family:'Orbitron',sans-serif;
-  font-size:10px;
-  letter-spacing:2px;
-  color:#7fffdc;
-  border:1px solid #45ffcc66;
-  padding:9px 13px;
-  background:#12ffc011;
-  box-shadow:0 0 18px #00ffc022;
+.portal {
+  width: min(65vw, 310px);
+  aspect-ratio: 1;
+  margin: 0 auto 35px;
+  border-radius: 50%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, #07152d 35%, transparent 36%);
+  filter: drop-shadow(0 0 25px #00d9ff);
+  animation: float 4s ease-in-out infinite;
 }
 
-main{
-  min-height:78vh;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  text-align:center;
-  padding:25px 18px 70px;
-  position:relative;
+.portal::before,
+.portal::after {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  border: 5px solid #00d9ff;
+  box-shadow: 0 0 20px #00d9ff, inset 0 0 20px #00d9ff;
+  animation: spin 8s linear infinite;
 }
 
-.content{position:relative;z-index:2;width:100%;max-width:850px}
-
-.eyebrow{
-  font-family:'Orbitron',sans-serif;
-  color:#60dfff;
-  letter-spacing:5px;
-  font-size:11px;
-  margin-bottom:22px;
-  text-shadow:0 0 15px #00aaff;
+.portal::after {
+  inset: 20%;
+  border-color: #a44cff;
+  box-shadow: 0 0 25px #a44cff, inset 0 0 20px #a44cff;
+  animation-direction: reverse;
+  animation-duration: 5s;
 }
 
-h1{
-  font-family:'Orbitron',sans-serif;
-  font-weight:900;
-  font-size:clamp(42px,9vw,100px);
-  line-height:.98;
-  letter-spacing:-4px;
-  text-transform:uppercase;
-  text-shadow:0 7px 0 #07152b,0 0 35px #168fff99;
+.portal-core {
+  width: 35%;
+  height: 35%;
+  border-radius: 50%;
+  background: radial-gradient(circle, white 0%, #00d9ff 25%, #542cff 65%, transparent 75%);
+  box-shadow: 0 0 45px #00d9ff;
+  animation: pulse 2s ease-in-out infinite alternate;
 }
 
-h1 span{
-  display:block;
-  color:#42d7ff;
-  -webkit-text-stroke:1px #b8f5ff;
-  text-shadow:0 0 15px #00bfff,0 0 55px #087cff;
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
-.subtitle{
-  margin:25px auto 34px;
-  max-width:540px;
-  font-size:21px;
-  color:#b8cce5;
-  letter-spacing:1px;
+@keyframes pulse {
+  to { transform: scale(1.25); }
 }
 
-.portal{
-  position:absolute;
-  width:min(65vw,480px);
-  aspect-ratio:1;
-  left:50%;
-  top:48%;
-  transform:translate(-50%,-50%);
-  border-radius:50%;
-  border:2px solid #25caff55;
-  box-shadow:0 0 35px #00aaff44,inset 0 0 45px #00aaff33;
-  animation:pulse 3s ease-in-out infinite;
-  pointer-events:none;
+@keyframes float {
+  50% { transform: translateY(-12px); }
 }
 
-.portal:before,.portal:after{
-  content:"";
-  position:absolute;
-  inset:9%;
-  border-radius:50%;
-  border:2px dashed #7a58ff99;
-  animation:spin 24s linear infinite;
+h1 {
+  font-size: clamp(35px, 9vw, 72px);
+  letter-spacing: 5px;
+  font-weight: 900;
+  text-shadow: 0 0 18px #00cfff;
 }
 
-.portal:after{
-  inset:20%;
-  border:3px solid #39d9ff55;
-  border-left-color:#8b55ff;
-  border-right-color:#8b55ff;
-  animation:spin 12s linear infinite reverse;
+.subtitle {
+  margin-top: 12px;
+  color: #a8c9ff;
+  letter-spacing: 5px;
+  font-size: 12px;
 }
 
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes pulse{
-  0%,100%{opacity:.55;scale:.96}
-  50%{opacity:1;scale:1.04}
+.buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin-top: 38px;
 }
 
-.buttons{
-  display:flex;
-  justify-content:center;
-  align-items:center;
-  gap:17px;
-  flex-wrap:wrap;
+.btn {
+  display: block;
+  width: min(85%, 310px);
+  padding: 17px 20px;
+  border-radius: 9px;
+  text-decoration: none;
+  color: white;
+  font-weight: bold;
+  letter-spacing: 2px;
+  border: 1px solid #00d9ff;
+  background: linear-gradient(100deg, #0755a8, #5424a8, #0879b8);
+  background-size: 200% 100%;
+  box-shadow: 0 0 20px #008cff66;
+  transition: .25s;
+  animation: shine 4s linear infinite;
 }
 
-.btn{
-  position:relative;
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  min-width:225px;
-  padding:19px 28px;
-  text-decoration:none;
-  text-transform:uppercase;
-  font-family:'Orbitron',sans-serif;
-  font-size:13px;
-  font-weight:900;
-  letter-spacing:2px;
-  overflow:hidden;
-  transform:skewX(-5deg);
-  transition:.22s ease;
+.btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 30px #00d9ff;
 }
 
-.btn span{transform:skewX(5deg);position:relative;z-index:2}
-
-.btn:before{
-  content:"";
-  position:absolute;
-  top:0;
-  left:-120%;
-  width:70%;
-  height:100%;
-  transform:skewX(-25deg);
-  background:linear-gradient(90deg,transparent,#ffffff99,transparent);
-  transition:.55s;
+.install {
+  background: transparent;
+  border-color: #a44cff;
+  color: #d9c1ff;
+  box-shadow: 0 0 15px #a44cff44;
 }
 
-.btn:hover:before{left:150%}
-.btn:hover{transform:skewX(-5deg) translateY(-5px) scale(1.04)}
-.btn:active{transform:skewX(-5deg) scale(.96)}
-
-.play{
-  color:#03101e;
-  background:linear-gradient(110deg,#8af2ff,#21baff 55%,#477cff);
-  border:1px solid #baf7ff;
-  box-shadow:0 0 15px #00bfff,0 0 40px #008cff88,0 7px 0 #1260a8;
+@keyframes shine {
+  to { background-position: 200% 0; }
 }
 
-.install{
-  color:white;
-  background:linear-gradient(110deg,#642bba,#282c88 55%,#087eaa);
-  border:1px solid #a68aff;
-  box-shadow:0 0 18px #824dff88,0 7px 0 #251b64;
+.status {
+  margin-top: 45px;
+  color: #00e9a1;
+  font-size: 11px;
+  letter-spacing: 3px;
 }
 
-.note{
-  margin-top:35px;
-  font-family:'Orbitron',sans-serif;
-  font-size:10px;
-  letter-spacing:3px;
-  color:#7697b7;
+footer {
+  margin-top: 12px;
+  color: #66718e;
+  font-size: 10px;
+  letter-spacing: 2px;
 }
 
-footer{
-  position:relative;
-  z-index:2;
-  text-align:center;
-  padding:20px;
-  color:#55718f;
-  font-size:12px;
-  letter-spacing:2px;
-}
-
-@media(max-width:520px){
-  header{padding:20px 5%}
-  .status{font-size:8px}
-  h1{letter-spacing:-2px}
-  .subtitle{font-size:18px}
-  .buttons{flex-direction:column}
-  .btn{width:min(90%,320px)}
-}
-@media(prefers-reduced-motion:reduce){
-  *,*:before,*:after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 </style>
 </head>
 
 <body>
-<header>
-  <div class="logo">SKYFALL <span>ARENA</span></div>
-  <div class="status">● SYSTEM ONLINE</div>
-</header>
+<div class="stars"></div>
 
-<main>
-  <div class="portal"></div>
+<main class="content">
+  <div class="portal">
+    <div class="portal-core"></div>
+  </div>
 
-  <section class="content">
-    <div class="eyebrow">THE NEXT BATTLE BEGINS</div>
+  <h1>SKYFALL ARENA</h1>
+  <p class="subtitle">THE BATTLE BEGINS</p>
 
-    <h1>
-      ENTER THE
-      <span>ARENA</span>
-    </h1>
+  <div class="buttons">
+    <a class="btn" href="demo.html">
+      ⚡ JOUER MAINTENANT
+    </a>
 
-    <p class="subtitle">
-      Prépare-toi. Le champ de bataille t'attend.
-      Une nouvelle légende commence ici.
-    </p>
+    <a class="btn install" href="#install">
+      ↓ INSTALLER LE JEU
+    </a>
+  </div>
 
-    <div class="buttons">
-    <a class="btn play" href="demo.html">
-        <span>⚡ JOUER MAINTENANT</span>
-      </a>
-
-      <a class="btn install" href="#install">
-        <span>⬇ INSTALLER LE JEU</span>
-      </a>
-    </div>
-
-    <div class="note" id="install">
-      MOBILE EXPERIENCE — COMING SOON
-    </div>
-  </section>
+  <p class="status">● SYSTEM ONLINE</p>
+  <footer id="install">SKYFALL ARENA — COMING SOON</footer>
 </main>
-
-<footer>
-  SKYFALL ARENA © 2026 — THE BATTLE IS YOURS
-</footer>
 </body>
 </html>
