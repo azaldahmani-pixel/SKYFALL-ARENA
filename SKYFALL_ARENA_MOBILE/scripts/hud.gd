@@ -1,8 +1,11 @@
 extends Control
-# Interface : vie, mini-carte, viseur, commandes tactiles et écran de fin.
+# Interface en partie : vie, inventaire, mini-carte, viseur, commandes tactiles, écran de fin.
 
-const CYAN := Color(0.3, 0.88, 1.0)
-const LOOK_SPEED := 0.0055
+const Ui := preload("res://scripts/ui.gd")
+const Items := preload("res://scripts/items.gd")
+const LOOK_SPEED := 0.0052
+const CYAN := Ui.CYAN
+const BLUE := Color(0.25, 0.62, 1.0)
 
 var game: Node3D
 var touch := false
@@ -13,11 +16,24 @@ var hurt := 0.0
 var _fingers := {}
 var _stick_origin := Vector2.ZERO
 var _hit_time := 0.0
-var _hit_kill := false
+var _hit_color := Color.WHITE
+var _numbers: Array[Dictionary] = []
+var _feed: Array[Dictionary] = []
+var _gains: Array[Dictionary] = []
+var _hits: Array[Dictionary] = []
 var _toast := ""
 var _toast_time := 0.0
-var _feed: Array[Dictionary] = []
+var _banner := ["", ""]
+var _banner_time := 0.0
+var _place := ""
+var _place_time := 0.0
+var _kill := ""
+var _kill_time := 0.0
+var _action := {}
+var _icons := {}
+var _map: Texture2D
 var _end: Control
+var _health_shown := 100.0
 
 
 func _ready() -> void:
@@ -26,17 +42,36 @@ func _ready() -> void:
     touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
     if not touch:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-    toast("Choisis où atterrir !")
+    for id: String in ["pistolet", "pompe", "assaut", "sniper", "kit", "mini", "gros"]:
+        _icons[id] = load("res://assets/images/icone_%s.png" % id)
+    _map = load("res://assets/images/carte.jpg")
 
+
+# ---------- Tactile ----------
 
 func buttons() -> Dictionary:
     var s := size
     return {
-        "tir": [Vector2(s.x - 125, s.y - 135), 68.0],
-        "saut": [Vector2(s.x - 265, s.y - 80), 46.0],
-        "dash": [Vector2(s.x - 285, s.y - 195), 44.0],
-        "onde": [Vector2(s.x - 185, s.y - 270), 44.0],
+        "tir": [Vector2(s.x - 135, s.y - 150), 66.0, "FEU"],
+        "viser": [Vector2(s.x - 115, s.y - 285), 42.0, "VISER"],
+        "saut": [Vector2(s.x - 262, s.y - 82), 46.0, "SAUT"],
+        "dash": [Vector2(s.x - 268, s.y - 190), 38.0, "DASH"],
+        "grappin": [Vector2(s.x - 222, s.y - 298), 47.0, "GRAPPIN"],
+        "onde": [Vector2(s.x - 365, s.y - 135), 36.0, "ONDE"],
+        "recharge": [Vector2(s.x - 350, s.y - 235), 32.0, "RECH."],
     }
+
+
+func slot_rect(i: int) -> Rect2:
+    var w := 78.0
+    var y := size.y - 96.0
+    if touch:
+        return Rect2(size.x / 2.0 - 205 + i * 82.0 - 20.0, y, w, w)
+    return Rect2(size.x - 440 + i * 84.0, y, w, w)
+
+
+func action_rect() -> Rect2:
+    return Rect2(size.x / 2.0 - 170, size.y * 0.64, 340, 54)
 
 
 func _input(event: InputEvent) -> void:
@@ -49,22 +84,31 @@ func _input(event: InputEvent) -> void:
             _release(event.index)
     elif event is InputEventScreenDrag and _fingers.has(event.index):
         if _fingers[event.index] == "stick":
-            stick = ((event.position - _stick_origin) / 80.0).limit_length(1.0)
+            stick = ((event.position - _stick_origin) / 78.0).limit_length(1.0)
         else:
             game.player.look(event.relative * LOOK_SPEED)
 
 
 func _press(index: int, pos: Vector2) -> void:
+    if not _action.is_empty() and action_rect().grow(8).has_point(pos):
+        _fingers[index] = "action"
+        game.player.ability("action")
+        return
+    for i in 5:
+        if slot_rect(i).has_point(pos):
+            _fingers[index] = "slot"
+            game.player.select(i)
+            return
     var all := buttons()
     for id: String in all:
-        if pos.distance_to(all[id][0]) < all[id][1] * 1.15:
+        if pos.distance_to(all[id][0]) < all[id][1] * 1.12:
             _fingers[index] = id
             if id == "tir":
                 firing = true
             else:
                 game.player.ability(id)
             return
-    if pos.x < size.x * 0.42 and not _fingers.values().has("stick"):
+    if pos.x < size.x * 0.4 and not _fingers.values().has("stick"):
         _fingers[index] = "stick"
         _stick_origin = pos
     else:
@@ -80,173 +124,453 @@ func _release(index: int) -> void:
         firing = false
 
 
+# ---------- Messages ----------
+
 func toast(text: String) -> void:
     _toast = text
-    _toast_time = 2.5
+    _toast_time = 3.0
 
 
-func feed(text: String) -> void:
-    _feed.append({"text": text, "time": 5.0})
-    if _feed.size() > 4:
+func banner(text: String, sub: String) -> void:
+    _banner = [text, sub]
+    _banner_time = 2.6 if sub != "" else 0.95
+
+
+func place(text: String) -> void:
+    _place = text
+    _place_time = 3.0
+
+
+func eliminated(text: String) -> void:
+    _kill = text
+    _kill_time = 2.4
+
+
+func gained(item: Dictionary) -> void:
+    _gains.append({"text": "+ " + Items.item_name(item), "color": Items.RARITY[item["rarity"]]["color"], "time": 2.0})
+    if _gains.size() > 4:
+        _gains.pop_front()
+
+
+func feed(killer: Node3D, victim: Node3D) -> void:
+    _feed.append({"killer": killer.display_name if killer else "", "victim": victim.display_name, "icon": killer.item().get("id", "") if killer else "", "mine": killer == game.player or victim == game.player, "time": 5.0})
+    if _feed.size() > 5:
         _feed.pop_front()
 
 
-func show_hit(kill: bool) -> void:
-    _hit_time = 0.35 if kill else 0.15
-    _hit_kill = kill
+func show_hit(at: Vector3, amount: float, head: bool, dead: bool, shielded: bool) -> void:
+    _hit_time = 0.35 if dead else 0.16
+    _hit_color = Ui.RED if dead else (Ui.YELLOW if head else (BLUE if shielded else Color.WHITE))
+    if not _numbers.is_empty() and _numbers[-1]["age"] < 0.12 and _numbers[-1]["at"].distance_to(at) < 1.5:
+        _numbers[-1]["amount"] += amount
+        _numbers[-1]["age"] = 0.0
+        return
+    _numbers.append({"at": at + Vector3(randf_range(-0.2, 0.2), 0.35, 0), "amount": amount, "color": _hit_color, "big": head or dead, "age": 0.0})
+
+
+func hit_from(pos: Vector3) -> void:
+    _hits.append({"pos": pos, "time": 1.0})
+    if _hits.size() > 4:
+        _hits.pop_front()
 
 
 func _process(delta: float) -> void:
     hurt = maxf(0.0, hurt - delta * 2.5)
     _hit_time = maxf(0.0, _hit_time - delta)
     _toast_time = maxf(0.0, _toast_time - delta)
-    for entry in _feed:
-        entry["time"] -= delta
-    _feed = _feed.filter(func(entry: Dictionary) -> bool: return entry["time"] > 0.0)
+    _banner_time = maxf(0.0, _banner_time - delta)
+    _place_time = maxf(0.0, _place_time - delta)
+    _kill_time = maxf(0.0, _kill_time - delta)
+    _health_shown = move_toward(_health_shown, game.player.health, delta * 60.0)
+    for list: Array[Dictionary] in [_feed, _gains, _hits]:
+        for i in range(list.size() - 1, -1, -1):
+            list[i]["time"] -= delta
+            if list[i]["time"] <= 0.0:
+                list.remove_at(i)
+    for i in range(_numbers.size() - 1, -1, -1):
+        _numbers[i]["age"] += delta
+        if _numbers[i]["age"] > 0.9:
+            _numbers.remove_at(i)
+    _action = game.action_for(game.player) if game.player.alive and game.player.state == "sol" and not game.finished else {}
     queue_redraw()
 
 
-func _text(pos: Vector2, text: String, font_size: int, color := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, width := 500.0) -> void:
-    var font := ThemeDB.fallback_font
+# ---------- Dessin ----------
+
+func _text(pos: Vector2, text: String, font_size: int, color := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, width := 600.0, title := false) -> void:
+    var font := Ui.title_font() if title else Ui.text_font()
     if align == HORIZONTAL_ALIGNMENT_CENTER:
         pos.x -= width / 2.0
     elif align == HORIZONTAL_ALIGNMENT_RIGHT:
         pos.x -= width
-    draw_string_outline(font, pos, text, align, width, font_size, 5, Color(0.01, 0.03, 0.1, 0.8))
+    draw_string_outline(font, pos, text, align, width, font_size, 6, Color(0.01, 0.03, 0.12, 0.75 * color.a))
     draw_string(font, pos, text, align, width, font_size, color)
 
 
-func _bar(pos: Vector2, value: float, color: Color, label: String) -> void:
-    draw_rect(Rect2(pos, Vector2(260, 20)), Color(0.02, 0.05, 0.14, 0.7))
-    draw_rect(Rect2(pos, Vector2(260 * value / 100.0, 20)), color)
-    _text(pos + Vector2(8, 16), "%s %d" % [label, ceili(value)], 15)
+func _slant(rect: Rect2, color: Color, lean := 8.0) -> void:
+    if rect.size.x < 0.5:
+        return
+    draw_colored_polygon(PackedVector2Array([rect.position + Vector2(lean, 0), Vector2(rect.end.x + lean, rect.position.y), rect.end - Vector2(0, 0), Vector2(rect.position.x, rect.end.y)]), color)
+
+
+func _bar(rect: Rect2, value: float, ghost: float, color: Color) -> void:
+    _slant(rect.grow(3), Color(0.02, 0.05, 0.15, 0.72))
+    _slant(Rect2(rect.position, Vector2(rect.size.x * ghost / 100.0, rect.size.y)), Color(1, 1, 1, 0.45))
+    _slant(Rect2(rect.position, Vector2(rect.size.x * value / 100.0, rect.size.y)), color)
+    _slant(Rect2(rect.position, Vector2(rect.size.x * value / 100.0, rect.size.y * 0.36)), Color(1, 1, 1, 0.2))
+    for k in range(1, 4):
+        var x := rect.position.x + rect.size.x * k / 4.0
+        draw_line(Vector2(x + 8, rect.position.y), Vector2(x, rect.end.y), Color(0.02, 0.05, 0.15, 0.4), 2.0)
 
 
 func _draw() -> void:
     var player: Node3D = game.player
     var center := size / 2.0
     if hurt > 0.0:
-        draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.1, 0.25, hurt * 0.22))
+        for k in 6:
+            draw_rect(Rect2(Vector2.ONE * k * 7, size - Vector2.ONE * k * 14), Color(1, 0.1, 0.2, hurt * 0.4 * (1.0 - k / 6.0)), false, 8.0)
     if player.alive and not game.finished:
+        if player.scoped():
+            _scope(center)
         if game.is_outside(player.global_position):
-            draw_rect(Rect2(Vector2.ZERO, size), Color(0.5, 0.1, 1.0, 0.16))
-            _text(Vector2(center.x, 150), "HORS ZONE !", 30, Color(1, 0.4, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
-        _crosshair(center)
-        var base := Vector2(24, 24)
-        _bar(base, player.shield, Color(0.2, 0.5, 1.0), "BOUCLIER")
-        _bar(base + Vector2(0, 26), player.health, Color(0.15, 0.75, 0.42) if player.health > 30 else Color(0.95, 0.25, 0.35), "VIE")
-        _text(base + Vector2(0, 74), player.WEAPONS[player.weapon]["name"], 20, player.WEAPONS[player.weapon]["color"])
+            draw_rect(Rect2(Vector2.ZERO, size), Color(0.45, 0.12, 1.0, 0.17))
+            _text(Vector2(center.x, 185), "HORS DE LA ZONE !", 30, Color(1, 0.5, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 700, true)
+        _markers(player)
+        if player.state in ["sol", "grappin"]:
+            _crosshair(center, player)
+        _damage_arcs(center, player)
+        _vitals(player)
+        _slots(player)
+        _progress(center, player)
         if touch:
             _touch_controls(player)
         else:
-            _cooldown_text(Vector2(24, size.y - 50), "SHIFT  Dash", player.dash_wait)
-            _cooldown_text(Vector2(24, size.y - 24), "E  Onde de choc", player.wave_wait)
+            _keys(player)
+        if not _action.is_empty():
+            var rect := action_rect()
+            _slant(rect, Color(0.02, 0.06, 0.18, 0.85), 12)
+            _slant(Rect2(rect.position, Vector2(7, rect.size.y)), _action.get("color", Ui.YELLOW), 12)
+            _text(rect.get_center() + Vector2(8, 8), ("" if touch else "[E]  ") + _action["text"], 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 330)
+    for n in _numbers:
+        var camera: Camera3D = player.camera
+        var at: Vector3 = n["at"]
+        if camera.is_position_behind(at):
+            continue
+        var t: float = n["age"]
+        var pop := 1.0 + maxf(0.0, 0.14 - t) * 4.0
+        _text(camera.unproject_position(at) + Vector2(0, -t * 55.0), str(roundi(n["amount"])), int((34 if n["big"] else 25) * pop), Color(n["color"], minf(1.0, (0.9 - t) * 3.0)), HORIZONTAL_ALIGNMENT_CENTER, 200, true)
+    if _end:
+        return
     _minimap(player)
-    var state := "Zone : %d s" % ceili(game.zone_wait)
-    if game.shrinking:
-        state = "Rétrécit : %d s" % ceili(game.zone_wait)
-    _text(Vector2(size.x - 24, 210), state, 17, Color(0.8, 0.65, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
-    _text(Vector2(size.x - 24, 234), "En vie : %d    Élims : %d" % [game.alive_count(), player.kills], 17, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-    for i in _feed.size():
-        _text(Vector2(size.x - 24, 264 + i * 22), _feed[i]["text"], 15, Color(0.8, 0.9, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
-    if _toast_time > 0.0 and not _end:
-        _text(Vector2(center.x, 105), _toast, 28, Color(CYAN, minf(1.0, _toast_time * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, 700)
+    _feed_list()
+    for i in _gains.size():
+        _text(Vector2(center.x + 190, center.y + 60 + i * 24), _gains[i]["text"], 18, Color(_gains[i]["color"], minf(1.0, _gains[i]["time"])))
+    if _place_time > 0.0:
+        _text(Vector2(center.x, 128), _place.to_upper(), 38, Color(1, 1, 1, minf(1.0, _place_time)), HORIZONTAL_ALIGNMENT_CENTER, 800, true)
+    if _toast_time > 0.0:
+        _text(Vector2(center.x, 78), _toast, 24, Color(CYAN, minf(1.0, _toast_time * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, 800)
+    if _banner_time > 0.0:
+        var a := minf(1.0, _banner_time * 3.0)
+        _slant(Rect2(center.x - 360, center.y - 165, 720, 92 if _banner[1] == "" else 124), Color(0.02, 0.06, 0.2, 0.62 * a), 26)
+        _text(Vector2(center.x, center.y - 98), _banner[0], 58, Color(Ui.YELLOW, a), HORIZONTAL_ALIGNMENT_CENTER, 900, true)
+        _text(Vector2(center.x, center.y - 60), _banner[1], 22, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, 900)
+    if _kill_time > 0.0:
+        var a := minf(1.0, _kill_time * 2.0)
+        _text(Vector2(center.x, center.y + 118), "ÉLIMINATION", 20, Color(Ui.RED, a), HORIZONTAL_ALIGNMENT_CENTER, 500, true)
+        _text(Vector2(center.x, center.y + 150), _kill, 30, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, 500, true)
 
 
-func _crosshair(center: Vector2) -> void:
-    for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-        draw_line(center + dir * 6, center + dir * 14, Color.WHITE, 2.0)
+func _crosshair(center: Vector2, player: Node3D) -> void:
+    var held: Dictionary = player.item()
+    if not player.scoped():
+        if held.get("id", "") == "pompe":
+            var r := 30.0 if not player.aiming else 20.0
+            for k in 4:
+                draw_arc(center, r, k * PI / 2 + 0.35, k * PI / 2 + PI / 2 - 0.35, 12, Color(0, 0, 0, 0.5), 5.0, true)
+                draw_arc(center, r, k * PI / 2 + 0.35, k * PI / 2 + PI / 2 - 0.35, 12, Color.WHITE, 2.5, true)
+        else:
+            var gap := 5.0 if player.aiming else 9.0 + minf(9.0, Vector2(player.velocity.x, player.velocity.z).length())
+            for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+                draw_line(center + dir * gap, center + dir * (gap + 10), Color(0, 0, 0, 0.5), 5.0)
+                draw_line(center + dir * gap, center + dir * (gap + 10), Color.WHITE, 2.5)
+        draw_circle(center, 2.0, Color.WHITE)
+        # Crochets cyan : le grappin peut s'accrocher ici
+        if player.hook_target != Vector3.INF:
+            for s: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+                var c := center + s * 42.0
+                draw_line(c, c - Vector2(s.x * 11, 0), CYAN, 3.0)
+                draw_line(c, c - Vector2(0, s.y * 11), CYAN, 3.0)
     if _hit_time > 0.0:
-        var color := Color(1, 0.25, 0.35) if _hit_kill else CYAN
         for dir: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-            draw_line(center + dir * 9, center + dir * 18, color, 3.0)
+            draw_line(center + dir * 9, center + dir * 20, _hit_color, 4.0)
 
 
-func _cooldown_text(pos: Vector2, label: String, wait: float) -> void:
-    if wait > 0.0:
-        _text(pos, "%s : %d s" % [label, ceili(wait)], 17, Color(0.6, 0.65, 0.75))
-    else:
-        _text(pos, label + " : PRÊT", 17, CYAN)
+func _scope(center: Vector2) -> void:
+    var r := size.y * 0.44
+    var steps := 48
+    var far := size.length()
+    for k in steps:
+        var a := Vector2.from_angle(TAU * k / steps)
+        var b := Vector2.from_angle(TAU * (k + 1) / steps)
+        draw_colored_polygon(PackedVector2Array([center + a * r, center + b * r, center + b * far, center + a * far]), Color(0.0, 0.01, 0.03, 0.97))
+    draw_arc(center, r, 0, TAU, 80, Color(0.15, 0.2, 0.3), 9.0, true)
+    draw_arc(center, r - 7, 0, TAU, 80, Color(CYAN, 0.55), 2.0, true)
+    draw_line(center - Vector2(r, 0), center - Vector2(14, 0), Color(0, 0, 0, 0.8), 2.0)
+    draw_line(center + Vector2(14, 0), center + Vector2(r, 0), Color(0, 0, 0, 0.8), 2.0)
+    draw_line(center - Vector2(0, r), center - Vector2(0, 14), Color(0, 0, 0, 0.8), 2.0)
+    draw_line(center + Vector2(0, 14), center + Vector2(0, r), Color(0, 0, 0, 0.8), 2.0)
+    for k in range(1, 6):
+        draw_line(center + Vector2(-8, k * 34), center + Vector2(8, k * 34), Color(0, 0, 0, 0.8), 2.0)
+    draw_circle(center, 3.0, Ui.RED)
+
+
+# Noms des équipiers et fanions.
+func _markers(player: Node3D) -> void:
+    if game.royale:
+        return
+    for other in game.fighters:
+        if other == player or not other.alive or other.team != player.team:
+            continue
+        var at: Vector3 = other.global_position + Vector3(0, 2.35, 0)
+        if player.camera.is_position_behind(at):
+            continue
+        var p: Vector2 = player.camera.unproject_position(at)
+        draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -12), p + Vector2(9, -12), p]), BLUE)
+        _text(p + Vector2(0, -20), other.display_name, 16, Color(0.7, 0.88, 1.0), HORIZONTAL_ALIGNMENT_CENTER, 200)
+        draw_rect(Rect2(p + Vector2(-26, 3), Vector2(52 * other.health / 100.0, 5)), Color(0.35, 0.95, 0.5))
+
+
+func _damage_arcs(center: Vector2, player: Node3D) -> void:
+    for hit in _hits:
+        var offset: Vector3 = hit["pos"] - player.global_position
+        var angle: float = player.yaw - atan2(-offset.x, -offset.z) - PI / 2.0
+        draw_arc(center, 128, angle - 0.28, angle + 0.28, 14, Color(1, 0.2, 0.3, hit["time"] * 0.85), 9.0, true)
+
+
+func _vitals(player: Node3D) -> void:
+    var x := size.x / 2.0 - 222 if touch else 34.0
+    var y := size.y - 168.0 if touch else size.y - 92.0
+    var w := 372.0
+    _bar(Rect2(x, y, w, 17), player.shield, player.shield, BLUE)
+    var low: bool = player.health < 35.0
+    _bar(Rect2(x, y + 25, w, 21), player.health, maxf(_health_shown, player.health), Color(0.28, 0.86, 0.42) if not low else Color(1.0, 0.3 + 0.15 * sin(Time.get_ticks_msec() * 0.01), 0.35))
+    _text(Vector2(x + w + 18, y + 16), str(ceili(player.shield)), 19, Color(0.65, 0.85, 1.0), HORIZONTAL_ALIGNMENT_LEFT, 80, true)
+    _text(Vector2(x + w + 18, y + 44), str(ceili(player.health)), 23, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 80, true)
+
+
+func _slots(player: Node3D) -> void:
+    for i in 5:
+        var rect := slot_rect(i)
+        var item: Dictionary = player.slots[i]
+        var active: bool = i == player.slot
+        if active:
+            rect = rect.grow(5)
+            rect.position.y -= 6
+        var tint: Color = Items.RARITY[item["rarity"]]["color"] if not item.is_empty() else Color(0.4, 0.5, 0.65)
+        draw_rect(rect, Color(0.02, 0.05, 0.16, 0.7))
+        if not item.is_empty():
+            for k in 4:
+                draw_rect(Rect2(rect.position + Vector2(0, rect.size.y * k / 4.0), Vector2(rect.size.x, rect.size.y * (4 - k) / 4.0)), Color(tint, 0.14))
+            var icon: Texture2D = _icons[item["id"]]
+            draw_texture_rect(icon, Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 14)), false)
+            draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 5), Vector2(rect.size.x, 5)), tint)
+            var count: int = item["ammo"] if item["type"] == "arme" else item["count"]
+            _text(rect.end - Vector2(7, 11), str(count), 17, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 60)
+        draw_rect(rect, Color.WHITE if active else Color(tint, 0.5), false, 3.0 if active else 1.5)
+        if not touch:
+            _text(rect.position + Vector2(6, 18), str(i + 1), 14, Color(1, 1, 1, 0.7))
+    var held: Dictionary = player.item()
+    if held["type"] == "arme":
+        var at := Vector2(size.x - 24, size.y - 118) if not touch else Vector2(size.x / 2.0 + 150, size.y - 182)
+        var text := "%d / %d" % [held["ammo"], Items.WEAPONS[held["id"]]["mag"]]
+        _text(at, text, 27, Color.WHITE if held["ammo"] > 0 else Ui.RED, HORIZONTAL_ALIGNMENT_RIGHT, 300, true)
+        if not touch:
+            _text(at + Vector2(-110, 0), Items.item_name(held), 18, Items.RARITY[held["rarity"]]["color"], HORIZONTAL_ALIGNMENT_RIGHT, 300)
+
+
+func _progress(center: Vector2, player: Node3D) -> void:
+    var held: Dictionary = player.item()
+    var t := -1.0
+    var text := ""
+    var color := CYAN
+    if player.reload_time >= 0.0:
+        t = player.reload_time / float(Items.WEAPONS[held["id"]]["reload"])
+        text = "Recharge"
+    elif player.use_time >= 0.0:
+        t = player.use_time / float(Items.HEALS[held["id"]]["time"])
+        text = Items.item_name(held)
+        color = Items.HEALS[held["id"]]["color"]
+    if t < 0.0:
+        return
+    draw_arc(center, 58, 0, TAU, 48, Color(0.02, 0.05, 0.16, 0.5), 9.0, true)
+    draw_arc(center, 58, -PI / 2.0, -PI / 2.0 + TAU * clampf(t, 0.01, 1.0), 48, color, 7.0, true)
+    _text(center + Vector2(0, 88), text, 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
+
+
+func _keys(player: Node3D) -> void:
+    var list := [["A", "Grappin", "%d" % player.hooks if player.hooks > 0 else "%d s" % ceili(player.hook_wait), player.hooks > 0], ["SHIFT", "Dash", "" if player.dash_wait <= 0.0 else "%d s" % ceili(player.dash_wait), player.dash_wait <= 0.0], ["F", "Onde", "" if player.wave_wait <= 0.0 else "%d s" % ceili(player.wave_wait), player.wave_wait <= 0.0]]
+    var x := 34.0
+    for row: Array in list:
+        var ready: bool = row[3]
+        var text: String = "%s  %s %s" % [row[0], row[1], row[2]]
+        var w := 26.0 + Ui.text_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+        _slant(Rect2(x, size.y - 134, w, 28), Color(0.05, 0.3, 0.5, 0.75) if ready else Color(0.05, 0.07, 0.14, 0.7), 7)
+        _text(Vector2(x + 15, size.y - 114), text, 16, Color.WHITE if ready else Color(0.6, 0.65, 0.75))
+        x += w + 10
 
 
 func _touch_controls(player: Node3D) -> void:
-    var origin := _stick_origin if _fingers.values().has("stick") else Vector2(150, size.y - 150)
-    draw_circle(origin, 80, Color(0.1, 0.35, 0.55, 0.3))
-    draw_arc(origin, 80, 0, TAU, 40, Color(CYAN, 0.6), 2.0)
-    draw_circle(origin + stick * 80.0, 32, Color(CYAN, 0.7))
-    var labels := {"tir": "FEU", "saut": "SAUT", "dash": "DASH", "onde": "ONDE"}
-    var waits := {"dash": player.dash_wait, "onde": player.wave_wait}
+    var origin := _stick_origin if _fingers.values().has("stick") else Vector2(155, size.y - 160)
+    draw_circle(origin, 78, Color(0.05, 0.12, 0.3, 0.3))
+    draw_arc(origin, 78, 0, TAU, 48, Color(1, 1, 1, 0.5), 2.5, true)
+    draw_circle(origin + stick * 78.0, 31, Color(1, 1, 1, 0.65))
+    var waits := {"dash": [player.dash_wait, player.DASH_COOLDOWN], "onde": [player.wave_wait, player.WAVE_COOLDOWN], "grappin": [player.hook_wait if player.hooks == 0 else 0.0, player.HOOK_COOLDOWN]}
+    var tints := {"tir": Color(1.0, 0.36, 0.3), "grappin": Color(0.1, 0.7, 0.85), "viser": Color(0.9, 0.7, 0.2)}
     var all := buttons()
     for id: String in all:
         var pos: Vector2 = all[id][0]
-        var radius: float = all[id][1]
-        var wait: float = waits.get(id, 0.0)
-        draw_circle(pos, radius, Color(0.05, 0.25, 0.45, 0.35 if wait > 0.0 else 0.6))
-        draw_arc(pos, radius, 0, TAU, 40, Color(CYAN, 0.35 if wait > 0.0 else 0.9), 2.5)
-        var label: String = str(ceili(wait)) if wait > 0.0 else labels[id]
-        _text(pos + Vector2(0, 7), label, 19, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 120)
+        var r: float = all[id][1]
+        var wait: Array = waits.get(id, [0.0, 1.0])
+        var tint: Color = tints.get(id, Color(0.16, 0.36, 0.68))
+        var held: bool = _fingers.values().has(id) or id == "viser" and player.aiming
+        draw_circle(pos, r, Color(tint, 0.3 if wait[0] > 0.0 else (0.85 if held else 0.55)))
+        draw_arc(pos, r, 0, TAU, 40, Color(1, 1, 1, 0.3 if wait[0] > 0.0 else 0.85), 2.5, true)
+        if wait[0] > 0.0:
+            draw_arc(pos, r, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - wait[0] / wait[1]), 32, CYAN, 5.0, true)
+        var label: String = str(ceili(wait[0])) if wait[0] > 0.0 else all[id][2]
+        if id == "tir" and player.item()["type"] == "soin":
+            label = "UTILISER"
+        _text(pos + Vector2(0, 6), label, 16 if id != "tir" else 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140)
+        if id == "grappin":
+            for k in player.HOOK_CHARGES:
+                draw_circle(pos + Vector2(-7 + k * 14, 23), 4.5, Color.WHITE if k < player.hooks else Color(1, 1, 1, 0.25))
 
 
 func _minimap(player: Node3D) -> void:
-    var radius := 82.0
-    var center := Vector2(size.x - radius - 24, radius + 20)
-    var ratio := radius / 100.0
-    draw_circle(center, radius, Color(0.02, 0.06, 0.16, 0.75))
-    draw_circle(center, 88 * ratio, Color(0.12, 0.42, 0.42, 0.9))
-    draw_circle(center + game.island.CITY * ratio, 24 * ratio, Color(0.3, 0.38, 0.55))
-    draw_circle(center + game.island.RUINS * ratio, 18 * ratio, Color(0.6, 0.57, 0.45))
-    draw_circle(center + game.island.FOREST * ratio, 27 * ratio, Color(0.06, 0.28, 0.28))
-    draw_circle(center, 5, CYAN)
-    draw_arc(center + game.zone_center * ratio, game.zone_radius * ratio, 0, TAU, 48, Color(0.75, 0.4, 1.0), 2.0)
-    draw_arc(center + game.next_center * ratio, game.next_radius * ratio, 0, TAU, 48, Color.WHITE, 1.0)
-    if player.alive:
-        var pos := center + Vector2(player.global_position.x, player.global_position.z) * ratio
-        var dir := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
-        var side := dir.orthogonal()
-        draw_colored_polygon(PackedVector2Array([pos + dir * 9, pos - dir * 5 + side * 5, pos - dir * 5 - side * 5]), Color(1, 0.9, 0.3))
+    var w := 176.0
+    var rect := Rect2(size.x - w - 22, 20, w, w)
+    var center := rect.get_center()
+    draw_rect(rect.grow(4), Color(0.02, 0.05, 0.16, 0.85))
+    draw_texture_rect(_map, rect, false)
+    # La carte couvre 300 m de côté
+    var ratio := w / 300.0
+    _ring(rect, center + game.zone_center * ratio, game.zone_radius * ratio, Color(0.7, 0.35, 1.0), 3.0)
+    _ring(rect, center + game.next_center * ratio, game.next_radius * ratio, Color.WHITE, 1.5)
+    for other in game.fighters:
+        if other.alive and other != player and other.team == player.team:
+            draw_circle(center + Vector2(other.global_position.x, other.global_position.z) * ratio, 4.0, BLUE)
+    var pos := (center + Vector2(player.global_position.x, player.global_position.z) * ratio).clamp(rect.position + Vector2(8, 8), rect.end - Vector2(8, 8))
+    var dir := Vector2(-sin(player.yaw), -cos(player.yaw))
+    var side := dir.orthogonal()
+    draw_colored_polygon(PackedVector2Array([pos + dir * 12, pos - dir * 7 + side * 8, pos - dir * 3, pos - dir * 7 - side * 8]), Color(0, 0, 0, 0.6))
+    draw_colored_polygon(PackedVector2Array([pos + dir * 10, pos - dir * 6 + side * 6, pos - dir * 3, pos - dir * 6 - side * 6]), Ui.YELLOW)
+    draw_rect(rect, Color(1, 1, 1, 0.65), false, 2.0)
+    var y := rect.end.y + 26
+    var right := rect.end.x
+    var time := "%d:%02d" % [int(game.zone_wait) / 60, int(game.zone_wait) % 60]
+    _text(Vector2(rect.position.x, y), ("ZONE " if game.shrinking else "") + time, 18, Color(0.85, 0.6, 1.0) if game.shrinking else Color.WHITE)
+    if game.royale:
+        _text(Vector2(right, y), "%d en vie   %d élim." % [game.alive_count(), player.kills], 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 160)
+    else:
+        _text(Vector2(right, y), "%d élim." % player.kills, 17, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 160)
+        var mid := size.x / 2.0
+        for k in 2:
+            var s := k * 2 - 1
+            var tint := BLUE if k == 0 else Ui.RED
+            _slant(Rect2(mid + (s * 74 - 62), 14, 118, 44), Color(tint, 0.85), 10 * -s)
+            _text(Vector2(mid + s * 40, 47), str(game.score[k]), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60, true)
+            for i in game.alive_count(k):
+                draw_circle(Vector2(mid + s * (66 + i * 13), 36), 4.5, Color.WHITE)
 
 
-func show_end(won: bool, place: int) -> void:
+# Cercle limité au cadre de la mini-carte.
+func _ring(rect: Rect2, center: Vector2, radius: float, color: Color, width: float) -> void:
+    if radius < 1.0:
+        return
+    var last := center + Vector2(radius, 0)
+    for k in range(1, 61):
+        var next := center + Vector2.from_angle(TAU * k / 60.0) * radius
+        if rect.has_point(last) and rect.has_point(next):
+            draw_line(last, next, color, width, true)
+        last = next
+
+
+func _feed_list() -> void:
+    var font := Ui.text_font()
+    for i in _feed.size():
+        var row := _feed[i]
+        var a := minf(1.0, row["time"])
+        var y := 250.0 + i * 31.0
+        var right := size.x - 24.0
+        var victim: String = row["victim"]
+        var killer: String = row["killer"]
+        var wv := font.get_string_size(victim, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+        var wk := font.get_string_size(killer, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+        var icon: Texture2D = _icons.get(row["icon"])
+        var full := wv + wk + 62.0 if killer != "" else wv + 90.0
+        _slant(Rect2(right - full - 12, y - 18, full + 8, 26), Color(0.35, 0.3, 0.05, 0.7 * a) if row["mine"] else Color(0.02, 0.05, 0.16, 0.6 * a), 6)
+        _text(Vector2(right - 6, y), victim, 16, Color(1, 0.6, 0.62, a), HORIZONTAL_ALIGNMENT_RIGHT)
+        if killer != "":
+            if icon:
+                draw_texture_rect(icon, Rect2(right - wv - 54, y - 22, 44, 34), false, Color(1, 1, 1, a))
+            _text(Vector2(right - wv - 58, y), killer, 16, Color(0.7, 0.92, 1.0, a), HORIZONTAL_ALIGNMENT_RIGHT)
+        else:
+            _text(Vector2(right - wv - 12, y), "Éliminé :", 15, Color(0.8, 0.85, 0.95, a), HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+# ---------- Fin de partie ----------
+
+func show_end(won: bool, rank: int, coins: int, xp: int) -> void:
     if _end:
         return
     stick = Vector2.ZERO
     firing = false
     _fingers.clear()
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-    _end = CenterContainer.new()
+    var tint := Ui.YELLOW if won else Ui.RED
+    _end = Control.new()
     _end.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(_end)
-    var panel := PanelContainer.new()
-    var style := StyleBoxFlat.new()
-    style.bg_color = Color(0.02, 0.05, 0.15, 0.88)
-    style.border_color = CYAN if won else Color(1, 0.3, 0.45)
-    style.set_border_width_all(2)
-    style.set_corner_radius_all(14)
-    style.set_content_margin_all(34)
-    panel.add_theme_stylebox_override("panel", style)
-    _end.add_child(panel)
-    var box := VBoxContainer.new()
-    box.add_theme_constant_override("separation", 14)
-    panel.add_child(box)
-    _label(box, "VICTOIRE !" if won else "ÉLIMINÉ", 46, style.border_color)
-    _label(box, "Place : %d / %d     Éliminations : %d" % [place, game.fighters.size(), game.player.kills], 22, Color.WHITE)
-    _button(box, "REJOUER", func() -> void: get_tree().reload_current_scene())
-    _button(box, "LOBBY", func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"))
-
-
-func _label(box: Control, text: String, font_size: int, color: Color) -> void:
-    var label := Label.new()
-    label.text = text
-    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    label.add_theme_font_size_override("font_size", font_size)
-    label.add_theme_color_override("font_color", color)
-    box.add_child(label)
-
-
-func _button(box: Control, text: String, action: Callable) -> void:
-    var button := Button.new()
-    button.text = text
-    button.custom_minimum_size = Vector2(320, 62)
-    button.add_theme_font_size_override("font_size", 22)
-    button.pressed.connect(action)
-    box.add_child(button)
+    var shade := ColorRect.new()
+    shade.color = Color(0.01, 0.03, 0.12, 0.3 if won else 0.55)
+    shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _end.add_child(shade)
+    var column := VBoxContainer.new()
+    column.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+    column.offset_left = 70
+    column.offset_right = 560
+    column.alignment = BoxContainer.ALIGNMENT_CENTER
+    column.add_theme_constant_override("separation", 14)
+    _end.add_child(column)
+    var title := Ui.label("VICTOIRE !" if won else ("ÉLIMINÉ" if game.royale else "DÉFAITE"), 84, tint, true)
+    title.add_theme_color_override("font_outline_color", Ui.NAVY)
+    title.add_theme_constant_override("outline_size", 14)
+    column.add_child(title)
+    var line := "Place %d sur %d" % [rank, game.fighters.size()] if game.royale else "Score final : %d – %d" % game.score
+    column.add_child(Ui.label(line, 28))
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 14)
+    column.add_child(row)
+    for stat: Array in [["ÉLIMINATIONS", str(game.player.kills), Color.WHITE], ["PIÈCES", "+%d" % coins, Ui.YELLOW], ["XP", "+%d" % xp, CYAN]]:
+        var card := PanelContainer.new()
+        var style := Ui.box(Color(0.04, 0.1, 0.28, 0.88), 0.1, 8, Color(stat[2], 0.6), 2)
+        style.set_content_margin_all(16)
+        card.add_theme_stylebox_override("panel", style)
+        card.custom_minimum_size = Vector2(148, 0)
+        var cell := VBoxContainer.new()
+        card.add_child(cell)
+        for part: Label in [Ui.label(stat[1], 38, stat[2], true), Ui.label(stat[0], 14, Color(0.75, 0.85, 1.0))]:
+            part.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+            cell.add_child(part)
+        row.add_child(card)
+    var again := Ui.button("REJOUER", 34, Ui.YELLOW, func() -> void: get_tree().reload_current_scene(), Ui.NAVY)
+    again.custom_minimum_size = Vector2(440, 78)
+    column.add_child(again)
+    var lobby := Ui.button("RETOUR AU LOBBY", 24, Color(0.1, 0.26, 0.6), func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"))
+    lobby.custom_minimum_size = Vector2(440, 60)
+    column.add_child(lobby)
+    column.modulate.a = 0.0
+    column.position.x -= 60
+    var tween := create_tween().set_parallel()
+    tween.tween_property(column, "modulate:a", 1.0, 0.35)
+    tween.tween_property(column, "position:x", column.position.x + 60, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

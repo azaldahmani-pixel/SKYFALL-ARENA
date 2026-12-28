@@ -16,6 +16,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
+[physics]
+
+common/max_physics_steps_per_frame=5
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

@@ -1,47 +1,71 @@
 extends "res://scripts/fighter.gd"
-# Joueur : caméra troisième personne, clavier/souris et tactile.
+# Joueur : caméra troisième personne, visée, clavier/souris et tactile.
 
-const AIM_ASSIST := 0.07
+const Save := preload("res://scripts/save.gd")
+const AIM_ASSIST := 0.075
 
 var hud: Control
 var camera := Camera3D.new()
-var pitch := -0.25
+var yaw := 0.0
+var hook_target := Vector3.INF
+var focus: Node3D
+
+var _rig := Node3D.new()
 var _arm := SpringArm3D.new()
 var _jump := false
+var _shake := 0.0
+var _kick := 0.0
+var _was_firing := false
 
 
 func _ready() -> void:
-    _arm.position = Vector3(0.65, 1.75, 0)
-    _arm.spring_length = 4.6
+    _rig.top_level = true
+    add_child(_rig)
     _arm.collision_mask = 1
-    _arm.margin = 0.2
-    _arm.add_excluded_object(get_rid())
-    add_child(_arm)
-    camera.fov = 72.0
-    camera.far = 450.0
+    _arm.margin = 0.25
+    _arm.spring_length = 4.4
+    var probe := SphereShape3D.new()
+    probe.radius = 0.2
+    _arm.shape = probe
+    _rig.add_child(_arm)
+    camera.far = 900.0
     _arm.add_child(camera)
     camera.make_current()
+    focus = self
+
+
+func scoped() -> bool:
+    return alive and aiming and item().get("id", "") == "sniper" and state == "sol"
 
 
 func look(amount: Vector2) -> void:
-    rotation.y -= amount.x
-    pitch = clampf(pitch - amount.y, -1.25, 0.9)
+    amount *= float(Save.data["sens"]) * clampf(camera.fov / 72.0, 0.25, 1.0)
+    yaw -= amount.x
+    pitch = clampf(pitch - amount.y, -1.35, 1.2)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-    if hud.touch or not alive or game.finished:
+    if hud.touch or game.finished:
         return
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-        look(event.relative * 0.0028)
+        look(event.relative * 0.0026)
     elif event is InputEventMouseButton and event.pressed:
         if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
             fire_wait = 0.25
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+        if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+            cycle(-1)
+        elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+            cycle(1)
     elif event is InputEventKey and event.pressed and not event.echo:
         match event.physical_keycode:
-            KEY_SPACE: _jump = true
+            KEY_SPACE: ability("saut")
             KEY_SHIFT: ability("dash")
-            KEY_E: ability("onde")
+            KEY_Q: ability("grappin")
+            KEY_F: ability("onde")
+            KEY_R: ability("recharge")
+            KEY_E: ability("action")
+            KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: select(event.physical_keycode - KEY_1)
             KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -52,6 +76,17 @@ func ability(id: String) -> void:
         "saut": _jump = true
         "dash": dash(_direction())
         "onde": shock_wave()
+        "recharge": reload()
+        "action": game.interact(self)
+        "viser": aiming = not aiming and item()["type"] == "arme"
+        "grappin":
+            if hook(_aim_point(true)):
+                _notify(Save.progress("grappin"))
+
+
+func _notify(text: String) -> void:
+    if text != "":
+        hud.toast(text)
 
 
 func _direction() -> Vector3:
@@ -59,34 +94,106 @@ func _direction() -> Vector3:
     # Touches physiques : ZQSD sur un clavier français, WASD sur un clavier anglais.
     input.x += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
     input.y += float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
-    return Basis(Vector3.UP, rotation.y) * Vector3(input.x, 0, input.y).limit_length(1.0)
+    return Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y).limit_length(1.0)
 
 
 func _physics_process(delta: float) -> void:
     if game.finished:
-        dancing = true
+        aiming = false
+        emote = "victoire"
         move(delta, Vector3.ZERO, false)
         return
-    move(delta, _direction(), _jump)
-    _jump = false
-    _arm.rotation.x = pitch
+    rotation.y = yaw
     var firing: bool = hud.firing
     if not hud.touch:
-        firing = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+        var active := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+        firing = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+        aiming = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and item()["type"] == "arme" and state != "chute" and state != "plane"
     if firing:
-        shoot(_aim_point())
+        # Les armes non automatiques demandent un appui par tir, sauf au tactile
+        var auto: bool = item()["type"] == "arme" and Items.WEAPONS[item()["id"]]["auto"]
+        if auto or hud.touch or not _was_firing or fire_wait <= 0.0 and item().get("id", "") == "pompe":
+            trigger(_aim_point(false))
+    _was_firing = firing
+    move(delta, _direction(), _jump)
+    _jump = false
+    _scan_hook()
 
 
-func _aim_point() -> Vector3:
+# Appelé par la partie à chaque image physique, même après l'élimination.
+func update_camera(delta: float) -> void:
+    if not is_instance_valid(focus):
+        focus = self
+    var zoom := scoped()
+    var target_fov := 74.0
+    var length := 4.3
+    var side := 0.62
+    var height := 1.72
+    if state == "chute" and focus == self:
+        target_fov = 88.0
+        length = 6.5
+    elif state == "plane" and focus == self:
+        length = 7.5
+        height = 2.2
+    elif state == "grappin":
+        target_fov = 84.0
+    elif aiming and alive:
+        target_fov = Items.WEAPONS[item()["id"]]["zoom"]
+        length = 0.0 if zoom else 2.1
+        side = 0.0 if zoom else 0.55
+    if focus != self:
+        side = 0.0
+    if game.finished and alive:
+        yaw += delta * 0.4
+        length = 3.4
+        side = 0.0
+        pitch = lerpf(pitch, -0.08, delta * 3.0)
+        height = 1.3
+    var k := 1.0 - exp(-delta * 14.0)
+    camera.fov = lerpf(camera.fov, target_fov, k if not zoom else 1.0 - exp(-delta * 24.0))
+    _arm.spring_length = lerpf(_arm.spring_length, length, k)
+    _arm.position.x = lerpf(_arm.position.x, side, k)
+    _rig.global_position = focus.global_position + Vector3(0, height, 0)
+    _shake = maxf(0.0, _shake - delta * 3.0)
+    _kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 9.0))
+    var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.012
+    _rig.rotation = Vector3(0, yaw + shake.x + (PI if game.finished and alive else 0.0), 0)
+    _arm.rotation.x = pitch + shake.y + _kick
+    model.visible = not zoom or _arm.get_hit_length() > 1.0
+
+
+func shoot(target: Vector3, extra_spread: float) -> void:
+    var before: int = item()["ammo"]
+    super(target, extra_spread)
+    if item()["ammo"] < before:
+        var kick: float = Items.WEAPONS[item()["id"]]["kick"]
+        _kick += kick * 0.012
+        pitch = minf(1.2, pitch + kick * 0.0022)
+        _shake = minf(1.0, _shake + kick * 0.25)
+
+
+func _scan_hook() -> void:
+    hook_target = Vector3.INF
+    if hooks <= 0 or state != "sol":
+        return
+    var from := camera.global_position
+    var dir := -camera.global_basis.z
+    from += dir * from.distance_to(_rig.global_position)
+    var hit := raycast(from, from + dir * HOOK_RANGE, 1)
+    if not hit.is_empty() and chest().distance_to(hit["position"]) > 3.0:
+        hook_target = hit["position"]
+
+
+func _aim_point(hooking: bool) -> Vector3:
     var dir := -camera.global_basis.z
     # Départ au niveau du joueur pour ignorer ce qui est entre lui et la caméra
-    var from := camera.global_position + dir * camera.global_position.distance_to(_arm.global_position)
-    var hit := raycast(from, from + dir * 140.0, 3)
-    if hud.touch and not (hit and hit["collider"].has_method("take_damage")):
-        var best := AIM_ASSIST
+    var from := camera.global_position + dir * camera.global_position.distance_to(_rig.global_position)
+    var hit := raycast(from, from + dir * 260.0, 1 if hooking else 3)
+    if hud.touch and not hooking and not (hit and hit["collider"].has_method("take_damage")):
+        var best := AIM_ASSIST if not scoped() else 0.02
         var target: Node3D = null
         for other in game.fighters:
-            if other == self or not other.alive:
+            if not hostile(other) or not other.alive:
                 continue
             var angle: float = dir.angle_to(other.chest() - from)
             if angle < best and can_see(other):
@@ -94,15 +201,23 @@ func _aim_point() -> Vector3:
                 target = other
         if target:
             return target.chest()
-    return hit.get("position", from + dir * 140.0)
+    return hit.get("position", from + dir * 260.0)
 
 
-func landed_hit(victim: Node3D) -> void:
-    hud.show_hit(not victim.alive)
-    game.play_ui("touche")
+func landed_hit(victim: Node3D, amount: float, head: bool, at: Vector3) -> void:
+    if amount <= 0.0:
+        return
+    hud.show_hit(at, amount, head, not victim.alive, victim.shield > 0.0)
+    game.play_ui("tete" if head else "touche")
+    if head:
+        _notify(Save.progress("tetes"))
 
 
 func was_hit(from: Node3D) -> void:
     hud.hurt = 1.0
+    _shake = minf(1.0, _shake + 0.4)
+    # Se faire toucher interrompt les soins
     if from:
+        use_time = -1.0
+        hud.hit_from(from.global_position)
         game.play_ui("degat")
