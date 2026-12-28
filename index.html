@@ -7,7 +7,7 @@
 <meta name="description" content="Battle Royale 3D en ligne sur une île volante : saute de la baleine céleste, pique vers le sol, forge tes ponts et reste le dernier. Gratuit, dans le navigateur ou sur Android.">
 <meta name="theme-color" content="#0b1d52">
 <meta property="og:title" content="SKYFALL ARENA">
-<meta property="og:description" content="Battle Royale 3D gratuit, en ligne avec tes amis. Baleine céleste, planeurs, grappin, 14 lieux à explorer.">
+<meta property="og:description" content="Battle Royale 3D gratuit, en ligne avec tes amis. Baleine céleste, planeurs, grappin, 21 lieux, 13 climats et 6 reliques.">
 <meta property="og:image" content="https://azaldahmani-pixel.github.io/SKYFALL-ARENA/images/affiche.jpg">
 <link rel="icon" href="jouer/index.icon.png">
 <link rel="preload" href="images/exo2-900i.woff2" as="font" type="font/woff2" crossorigin>
@@ -60,6 +60,20 @@ h1{font-size:clamp(58px,12.5vw,150px);line-height:.86;letter-spacing:-.01em;text
 
 .ligne{background:var(--navy);color:#fff}.ligne .trois{margin-bottom:0}
 
+.reliques{background:#f4efe2}
+.rel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 40px;margin-top:38px}
+.rel article{display:grid;grid-template-columns:104px minmax(0,1fr);gap:18px;align-items:center}
+.rel img{width:104px;height:104px;object-fit:contain}
+.rel h3{font-size:25px;margin-bottom:5px}
+.rel p{font-size:16px;line-height:1.4}
+.zones{background:#191c2e;color:#fff}
+.bande{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:34px}
+.bande figure{position:relative;grid-column:span 2;aspect-ratio:16/10;overflow:hidden;border-radius:18px 3px}
+.bande figure:nth-child(-n+2){grid-column:span 3;aspect-ratio:16/8}
+.bande img{width:100%;height:100%;object-fit:cover}
+.bande figcaption{position:absolute;inset:auto 0 0;padding:44px 18px 14px;background:linear-gradient(#191c2e00,#191c2ee6);font-size:15px;line-height:1.35}
+.bande strong{display:block;font:italic 900 23px/1.1 Exo,sans-serif;margin-bottom:3px}
+
 .casier{background:var(--c,#4b5f80);color:#fff;transition:background .35s;overflow:clip}
 .casier .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px 40px;align-items:center}
 .scene{position:relative;height:clamp(420px,56vw,660px);display:grid;place-items:end center}
@@ -111,7 +125,8 @@ footer{background:var(--navy);color:#c9dcff;padding:26px max(5vw,18px);font-size
 @media(max-width:860px){
 nav a:not(.go){display:none}
 .modes{grid-template-columns:repeat(2,minmax(0,1fr))}.modes a{aspect-ratio:4/5;padding:14px}
-.casier .in,.carte .in,.arme,.plus,.trois{grid-template-columns:minmax(0,1fr)}
+.rel{gap:22px}.bande{grid-template-columns:minmax(0,1fr)}.bande figure:nth-child(n){grid-column:auto;aspect-ratio:16/10}
+.casier .in,.carte .in,.arme,.plus,.trois,.rel{grid-template-columns:minmax(0,1fr)}
 .scene{height:min(104vw,480px)}.fiche{order:0}
 .hero::after{background:linear-gradient(0deg,var(--sky),#0b1d52d9 12%,#0b1d5200 85%)}
 .btn{padding:10px 32px}
@@ -123,7 +138,7 @@ nav a:not(.go){display:none}
 <header>
   <a href="#haut">SKYFALL</a>
   <nav aria-label="Sections">
-    <a href="#modes">Modes</a><a href="#ligne">En ligne</a><a href="#casier">Casier</a><a href="#armes">Armes</a><a href="#carte">Carte</a><a href="#installer">Installer</a><a class="go" href="jouer/">Jouer</a>
+    <a href="#modes">Modes</a><a href="#ligne">En ligne</a><a href="#reliques">Reliques</a><a href="#casier">Casier</a><a href="#armes">Armes</a><a href="#carte">Carte</a><a href="#installer">Installer</a><a class="go" href="jouer/">Jouer</a>
   </nav>
 </header>
 
@@ -132,7 +147,7 @@ nav a:not(.go){display:none}
   <video src="images/film.mp4" poster="images/affiche.jpg" autoplay muted loop playsinline aria-label="Extraits du jeu : la baleine céleste, le saut en planeur et la forge de lumière"></video>
   <div class="txt">
     <h1>SKYFALL<br>ARENA</h1>
-    <p>Une baleine de cristal te dépose au-dessus de l'île. Pique, forge tes ponts de lumière, reste le dernier.</p>
+    <p>Une baleine de cristal te dépose au-dessus de l'île. Chaque contrée a ses règles, chaque relique son pouvoir. Reste le dernier.</p>
     <div class="acts">
       <a class="btn" href="jouer/">JOUER</a>
       <a class="btn alt" href="SKYFALL_ARENA.apk" download>Installer sur Android</a>
@@ -162,6 +177,31 @@ nav a:not(.go){display:none}
   </div>
 </div></section>
 
+<section class="band reliques" id="reliques"><div class="in">
+  <h2>Une relique, un pouvoir</h2>
+  <p class="lead">Ce ne sont pas des armes. Tu n'en portes qu'une à la fois, et on la voit sur toi. Cherche les colonnes de lumière.</p>
+  <div class="rel">
+    <article><img src="images/relique_ailes.webp" alt="" width="320" height="320" loading="lazy"><div><h3>Ailes d'Icare</h3><p>Tu voles librement pendant 6 secondes. Un saut donne un coup d'aile.</p></div></article>
+    <article><img src="images/relique_egide.webp" alt="" width="320" height="320" loading="lazy"><div><h3>Égide miroir</h3><p>Un miroir se lève devant toi et renvoie les balles à celui qui tire.</p></div></article>
+    <article><img src="images/relique_comete.webp" alt="" width="320" height="320" loading="lazy"><div><h3>Cœur de comète</h3><p>Tu bondis dans le ciel et tu retombes comme un météore.</p></div></article>
+    <article><img src="images/relique_voile.webp" alt="" width="320" height="320" loading="lazy"><div><h3>Voile du Néant</h3><p>Presque invisible et plus rapide, tant que tu ne tires pas.</p></div></article>
+    <article><img src="images/relique_sablier.webp" alt="" width="320" height="320" loading="lazy"><div><h3>Sablier d'Éon</h3><p>Tu reviens quatre secondes en arrière, avec la vie que tu avais.</p></div></article>
+    <article><img src="images/relique_etoile.webp" alt="" width="320" height="320" loading="lazy"><div><h3>Étoile noire</h3><p>Un petit trou noir qui aspire tous ceux qui passent trop près.</p></div></article>
+  </div>
+</div></section>
+
+<section class="band zones" id="zones"><div class="in">
+  <h2>Tu passes la frontière, tout change</h2>
+  <p class="lead">Le ciel, le sol, les sons et les règles. Treize climats sur la même île.</p>
+  <div class="bande">
+    <figure><img src="images/zone_forges.webp" alt="" loading="lazy"><figcaption><strong>Forges du Titan</strong>La lave brûle : passe par les ponts, ou saute.</figcaption></figure>
+    <figure><img src="images/zone_glace.webp" alt="" loading="lazy"><figcaption><strong>Mer de Glace</strong>L'eau gèle ceux qui y restent. Va de plaque en plaque.</figcaption></figure>
+    <figure><img src="images/zone_jardins.webp" alt="" loading="lazy"><figcaption><strong>Jardins Suspendus</strong>La gravité s'oublie : chaque saut devient un vol.</figcaption></figure>
+    <figure><img src="images/zone_orage.webp" alt="" loading="lazy"><figcaption><strong>Plaine d'Orage</strong>Un pylône qui brille va attirer la foudre.</figcaption></figure>
+    <figure><img src="images/zone_marais.webp" alt="" loading="lazy"><figcaption><strong>Marais Lumineux</strong>Les champignons géants te font rebondir.</figcaption></figure>
+  </div>
+</div></section>
+
 <section class="band casier" id="casier"><div class="in">
   <div class="scene" id="scene"><img id="vue" src="images/skin_nova.webp" alt="Nova"></div>
   <div class="fiche">
@@ -182,7 +222,7 @@ nav a:not(.go){display:none}
     <div><h3>Le grappin</h3><p>Accroche un arbre, un toit ou un îlot volant à 48 mètres. Deux charges, qui reviennent toutes seules.</p></div>
     <div><h3>Les colonnes de vent</h3><p>Elles portent n'importe qui jusqu'aux toits, aux mesas et aux îlots, même sans grappin.</p></div>
     <div><h3>Soins et boucliers</h3><p>Le kit rend toute ta vie. Mini et gros boucliers ajoutent jusqu'à 100 points de protection.</p></div>
-    <div><h3>Dash et onde de choc</h3><p>Esquive d'un bond, ou repousse tout le monde autour de toi quand ça se resserre.</p></div>
+    <div><h3>Dash, onde et sprint</h3><p>Esquive d'un bond, repousse tout le monde, ou cours à fond : dix secondes de sprint, puis dix secondes de souffle.</p></div>
   </div>
 </div></section>
 
@@ -191,21 +231,21 @@ nav a:not(.go){display:none}
   <div>
     <h2>Où tu tombes&nbsp;?</h2>
     <div class="lieux" id="lieux"></div>
-    <p id="lieu">Quatorze lieux, 83 coffres, et des îlots qui flottent au-dessus. Choisis un nom pour voir l'endroit de près.</p>
+    <p id="lieu">Vingt et un lieux, 170 coffres, et des îlots qui flottent au-dessus. Choisis un nom pour voir l'endroit de près.</p>
   </div>
 </div></section>
 
 <section class="band jouer" id="installer"><div class="in">
   <h2>Prêt à sauter&nbsp;?</h2>
   <div class="trois">
-    <div><h3>Android</h3><ol><li>Télécharge l'APK (68&nbsp;Mo).</li><li>Ouvre le fichier et accepte l'installation depuis ton navigateur.</li><li>Tu avais une ancienne version&nbsp;? Installe par-dessus.</li></ol></div>
-    <div><h3>iPhone</h3><ol><li>Touche Jouer, le jeu s'ouvre dans Safari.</li><li>Tourne ton téléphone à l'horizontale.</li><li>Le premier chargement pèse environ 40&nbsp;Mo&nbsp;: préfère le Wi-Fi.</li></ol></div>
-    <div><h3>PC</h3><ol><li>Touche Jouer, rien à installer.</li><li>ZQSD pour bouger, souris pour viser et tirer.</li><li>A pour le grappin, Espace pour sauter, E pour ouvrir, C, V et X pour construire.</li></ol></div>
+    <div><h3>Android</h3><ol><li>Télécharge l'APK (78&nbsp;Mo).</li><li>Ouvre le fichier et accepte l'installation depuis ton navigateur.</li><li>Tu avais une ancienne version&nbsp;? Installe par-dessus.</li></ol></div>
+    <div><h3>iPhone</h3><ol><li>Touche Jouer, le jeu s'ouvre dans Safari.</li><li>Tourne ton téléphone à l'horizontale.</li><li>Le premier chargement pèse environ 50&nbsp;Mo&nbsp;: préfère le Wi-Fi.</li></ol></div>
+    <div><h3>PC</h3><ol><li>Touche Jouer, rien à installer.</li><li>ZQSD pour bouger, souris pour viser et tirer.</li><li>A pour le grappin, Espace pour sauter, E pour ouvrir, Maj pour sprinter, T pour la relique, C, V et X pour construire.</li></ol></div>
   </div>
   <div class="acts"><a class="btn" href="jouer/">JOUER</a><a class="btn alt" href="SKYFALL_ARENA.apk" download>Télécharger l'APK</a></div>
 </div></section>
 </main>
-<footer><span>SKYFALL ARENA, version 0.3</span><a href="demo.html">Première démo 2D</a><span>Les images et la vidéo viennent du jeu.</span></footer>
+<footer><span>SKYFALL ARENA, version 0.4</span><a href="demo.html">Première démo 2D</a><span>Les images et la vidéo viennent du jeu.</span></footer>
 
 <script>
 {
@@ -228,11 +268,11 @@ montre(6);
 const armes=[["pompe","Fusil à pompe","Dévastateur de près, inutile de loin.",97,60,"30 m",12,6],["assaut","Fusil d'assaut","Fiable partout, 30 balles par chargeur.",12,"7,5","110 m",42,30],["sniper","Sniper","Lunette, et bien plus de dégâts en pleine tête.",100,62,"260 m",100,4]];
 $("liste").innerHTML=armes.map(a=>`<article class="arme"><img src="images/arme_${a[0]}.webp" alt="${a[1]}" loading="lazy"><div><h3>${a[1]}</h3><p>${a[2]}</p>${[["Dégâts",a[3],a[4]],["Portée",a[6],a[5]],["Chargeur",a[7]/.3,a[7]]].map(s=>`<div class="stat"><span>${s[0]}</span><i style="--v:${s[1]}%"></i><em>${s[2]}</em></div>`).join("")}</div></article>`).join("");
 
-const lieux=[["Tour Zénith",0,0,"Le centre de l'île. Trois coffres au sommet : monte la rampe en spirale, ou laisse-toi porter par le vent."],["Néo-Cité",95,-70,"Gratte-ciel, néons et combats de toit en toit. Beaucoup de butin, beaucoup de monde."],["Bois Brumeux",-95,-75,"Des arbres géants où s'accrocher. Parfait pour disparaître."],["Pic Givré",0,-170,"Un sentier grimpe jusqu'au chalet du sommet. Emmène un sniper."],["Désert Rouge",150,45,"Mesas, arche de pierre et rues poussiéreuses."],["Lac Miroir",60,160,"Plage, ponton et cascade qui tombe dans le vide."],["Val Fleuri",-45,120,"Un village tranquille avec son moulin. Des maisons à fouiller à chaque pas."],["Ruines Antiques",-150,30,"Colonnes brisées et cachettes, loin de la foule."],["Arène Céleste",75,68,"Un stade de combat avec ses gradins. On te voit de partout."],["Parc Néon",108,-152,"Grande roue et lumières au bord de l'île."],["Port des Nuages",196,-40,"Des quais au-dessus du vide et des dirigeables amarrés."],["Station Solaire",-74,42,"Panneaux, hangar et une grande antenne à escalader."],["Marais Lumineux",-138,112,"Des champignons géants qui te font rebondir."],["Volcan Ardent",-108,-152,"Un coffre au-dessus du cratère. La lave brûle et te renvoie en l'air."]];
+const lieux=[["Tour Zénith",0,0,"Le centre de l'île. Trois coffres au sommet : monte la rampe en spirale, ou laisse-toi porter par le vent."],["Néo-Cité",128,-72,"Gratte-ciel, néons et combats de toit en toit. Beaucoup de butin, beaucoup de monde."],["Bois Brumeux",-118,-78,"Des arbres géants où s'accrocher. Parfait pour disparaître."],["Pic Givré",5,-175,"Un sentier grimpe jusqu'au chalet du sommet. Emmène un sniper."],["Désert Rouge",195,45,"Mesas, arche de pierre et rues poussiéreuses."],["Lac Miroir",45,205,"Plage, ponton et cascade qui tombe dans le vide."],["Val Fleuri",-62,138,"Un village tranquille avec son moulin. Des maisons à fouiller à chaque pas."],["Ruines Antiques",-195,25,"Colonnes brisées et cachettes, loin de la foule."],["Arène Céleste",95,88,"Un stade de combat avec ses gradins. On te voit de partout."],["Parc Néon",165,-185,"Grande roue et lumières au bord de l'île."],["Port des Nuages",304,-62,"Des quais au-dessus du vide et des dirigeables amarrés."],["Station Solaire",-88,45,"Panneaux, hangar et une grande antenne à escalader."],["Marais Lumineux",-205,165,"Des champignons géants qui te font rebondir."],["Volcan Ardent",-125,-205,"Un coffre au-dessus du cratère. La lave brûle et te renvoie en l'air."],["Mer de Glace",40,-272,"Un navire pris dans la banquise. L'eau gèle : saute de plaque en plaque."],["Forges du Titan",-232,-128,"Pierre noire, rivières de lave et enclume géante. Le butin est au centre."],["Ossuaire des Géantes",-95,255,"Les baleines viennent y mourir. On se bat sous leurs côtes."],["Jardins Suspendus",165,215,"Gravité presque nulle. Monte d'îlot en îlot jusqu'au dernier."],["Canyon des Vents",260,118,"Des rafales, des ponts de corde et des maisons accrochées à la falaise."],["Plaine d'Orage",250,-148,"La foudre tombe sur les pylônes. Elle fait mal, mais elle recharge ta forge."],["Observatoire",-285,-25,"Il y fait toujours nuit. Une relique attend souvent sous la coupole."]];
 $("lieux").innerHTML=lieux.map((l,i)=>`<button aria-pressed="false" data-i="${i}">${l[0]}</button>`).join("");
 $("lieux").onclick=e=>{const b=e.target.closest("button");if(!b)return;const l=lieux[b.dataset.i],p=$("plan"),deja=b.getAttribute("aria-pressed")=="true";
 for(const x of $("lieux").children)x.setAttribute("aria-pressed",x==b&&!deja);
-p.style.setProperty("--x",50+l[1]/5.1+"%");p.style.setProperty("--y",50+l[2]/5.1+"%");p.style.setProperty("--z",deja?1:3);$("lieu").textContent=l[3]};
+p.style.setProperty("--x",50+l[1]/7.4+"%");p.style.setProperty("--y",50+l[2]/7.4+"%");p.style.setProperty("--z",deja?1:3.4);$("lieu").textContent=l[3]};
 
 if(matchMedia("(prefers-reduced-motion:reduce)").matches)document.querySelector("video").removeAttribute("autoplay");
 }

@@ -423,6 +423,16 @@ static func volcano(i: Node3D) -> void:
     for q: Vector2 in [Vector2(22, -4), Vector2(-6, 24)]:
         i._pad(c.x + q.x, i.ground(c.x + q.x, c.y + q.y) + 0.2, c.y + q.y)
     for k in 5:
-        var p: Vector2 = c + Vector2.from_angle(k * 1.26) * 26.0
+        # Sur la partie la moins raide de cette portion de l'anneau
+        var p := Vector2.ZERO
+        var gentle := INF
+        for q in 35:
+            var spot: Vector2 = c + Vector2.from_angle(k * 1.26 + (q % 7 - 3) * 0.045) * (25.0 + (q / 7) * 2.5)
+            var drop := 0.0
+            for way: Vector2 in [Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5)]:
+                drop = maxf(drop, absf(i.ground(spot.x + way.x, spot.y + way.y) - i.ground(spot.x, spot.y)))
+            if drop < gentle:
+                gentle = drop
+                p = spot
         on_ground(i, p.x, p.y)
         i._loot(Vector3.ZERO)

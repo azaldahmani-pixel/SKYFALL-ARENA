@@ -95,7 +95,7 @@ func _icons() -> void:
         var box := node.mesh.get_aabb()
         node.position = -box.get_center()
         camera.size = maxf(box.size.y, maxf(box.size.x, box.size.z) * 0.9) * 1.12
-        camera.look_at_from_position(Vector3(-3, 0.5, -0.9) if id == "egide" else Vector3(-0.8, 0.6, -3), Vector3.ZERO)
+        camera.look_at_from_position(Vector3(-3, 0.5, -0.9) if id == "egide" else (Vector3(-1.0, 1.9, -2.4) if id == "etoile" else Vector3(-0.8, 0.6, -3)), Vector3.ZERO)
         await _shot(view, "icone_%s.png" % id, Vector2i(160, 160))
         node.free()
     camera.projection = Camera3D.PROJECTION_PERSPECTIVE
@@ -167,7 +167,7 @@ func _scenes() -> void:
     await _shot(root, "mode_royale.jpg", small)
     whale.visible = false
     var casts := {"duo": ["nova", "kael"], "trio": ["volta", "aurora", "kage"], "cinq": ["corail", "vortex", "solaris", "nova", "kage"]}
-    var places := {"duo": [Island.ARENA, 0.5, 9.6], "trio": [Vector2(148, 70), -0.6, 0.0], "cinq": [Island.CENTER, 0.5, 15.5]}
+    var places := {"duo": [Island.ARENA, 0.5, 9.6], "trio": [Island.PLACES["Val Fleuri"][0] + Vector2(4, 4), 2.4, 3.0], "cinq": [Island.CENTER, 0.5, 15.5]}
     var guns := ["assaut", "pompe", "sniper", "assaut", "pompe"]
     for id: String in casts:
         var bodies := []

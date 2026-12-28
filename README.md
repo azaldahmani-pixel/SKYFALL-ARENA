@@ -6,14 +6,14 @@ Battle Royale 3D en ligne sur une île volante, fait avec Godot 4.5 (GDScript). 
 - Android : `SKYFALL_ARENA.apk`
 - Projet Godot : dossier `SKYFALL_ARENA_MOBILE` (ou le zip du même nom), à ouvrir avec Godot 4.5 Standard
 
-## Version 0.3
+## Version 0.4
 
-- Jeu en ligne jusqu'à 10 joueurs : partie rapide, salon privé avec code, navigateur, Android et PC ensemble
-- Baleine céleste au début du Battle Royale, 24 combattants
-- Île agrandie : 14 lieux, 83 coffres, colonnes de vent vers tous les toits
-- Forge céleste : pont, rempart et pilier de lumière
-- Vol plané ou piqué, dirigeable
-- Dégâts et vitesses réduits, coffres et sons refaits
+- Île bien plus grande : 21 lieux, 13 milieux qui changent le ciel, le sol, les sons et les règles
+- Six reliques : Ailes d'Icare, Égide miroir, Cœur de comète, Voile du Néant, Sablier d'Éon, Étoile noire
+- Sprint : 10 secondes de course, 10 secondes de récupération
+- Nouvelles animations de marche, de course et de sortie d'arme
+- Interface refaite, icônes dessinées pour le jeu, écran des reliques
+- Décor lointain simplifié pour les petits téléphones
 
 ## Jeu en ligne
 

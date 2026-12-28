@@ -1,4 +1,4 @@
-SKYFALL ARENA - version 0.2
+SKYFALL ARENA - version 0.4
 ===========================
 Battle Royale 3D fait avec Godot 4 (version Standard, 4.5 conseillée).
 
@@ -8,26 +8,34 @@ OUVRIR LE PROJET SUR PC
 3. Touche F5 pour jouer.
 
 MODES
-Battle Royale (20 combattants), 2v2, 3v3, 5v5 (premier à 3 manches).
-Coéquipiers et adversaires sont joués par l'ordinateur : pas encore de jeu en ligne.
+Battle Royale (24 combattants), 2v2, 3v3, 5v5 (premier à 3 manches).
+En ligne jusqu'à 10 joueurs ; les places vides sont prises par l'ordinateur.
 
 COMMANDES PC
-ZQSD bouger - Souris viser - Clic gauche tirer ou se soigner - Clic droit viser
-Espace sauter ou ouvrir le planeur - A grappin - Shift dash - F onde de choc
+ZQSD bouger - Maj sprinter (10 s, puis 10 s de souffle) - Souris viser
+Clic gauche tirer ou se soigner - Clic droit viser
+Espace sauter, planer, piquer - A grappin - G dash - F onde de choc
+T relique - C pont - V rempart - X pilier
 E ouvrir ou ramasser - R recharger - 1 à 5 ou molette changer d'objet
-Échap libérer la souris
+M carte - Échap libérer la souris
 
 TÉLÉPHONE
-Joystick à gauche, glisser à droite pour regarder, boutons pour le reste.
+Joystick à gauche (pousse au-delà du cercle, vers le haut, pour sprinter),
+glisser à droite pour regarder, boutons pour le reste.
 Si ça rame : Réglages, Qualité graphique, FLUIDE.
 
 OÙ MODIFIER QUOI (dossier scripts)
 items.gd      armes, soins, raretés
 skins.gd      personnages            gliders.gd   planeurs
-island.gd     la carte               sky.gd       ciel et lumière
+island.gd, regions.gd, contrees.gd   la carte
+biomes.gd     couleurs, ciel et règle de chaque milieu
+reliques.gd   les six reliques
+                            sky.gd       ciel et lumière
 fighter.gd    vie, tir, grappin      bot.gd       ordinateur
 game.gd       règles et zone         hud.gd       interface en partie
 lobby.gd      lobby et boutique      save.gd      pièces, défis, réglages
+outils/cuisson.gd refabrique l'île (assets/ile.scn) : à relancer après toute
+modification de la carte.
 outils/images.gd refait les images de l'interface à partir des modèles 3D.
 
 Tout est fabriqué par le code : aucun modèle 3D ni son extérieur.
