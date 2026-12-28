@@ -158,7 +158,8 @@ func _dial(id: String) -> void:
     changed.emit()
 
 
-func _tell(dst: String, type: String, payload: Dictionary) -> void:
+# Messages au format officiel de PeerJS : le service refuse tout le reste.
+func _tell(dst: String, type: String, payload := {}) -> void:
     _outbox.append({"type": type, "dst": dst, "payload": payload})
 
 
@@ -210,7 +211,7 @@ func _on_signal(message: Dictionary) -> void:
                 text = "Salon ouvert"
                 changed.emit()
             else:
-                var peer := _new_peer(1, PREFIX + code)
+                var peer := _new_peer(1, PREFIX + code, "dc_" + str(randi()))
                 peer["pc"].create_offer()
         "ID-TAKEN":
             if _seeking:
@@ -221,28 +222,30 @@ func _on_signal(message: Dictionary) -> void:
         "OFFER":
             if not hosting or from == "":
                 return
-            if state != "salon" or players.size() >= capacity():
-                _tell(from, "ANSWER", {"refus": "Ce salon est plein ou déjà en partie."})
+            # Salon plein : la réponse part par la liaison directe, après « salut »
+            if state != "salon" or _peers.size() > 24:
                 return
-            var peer := _new_peer(_next_id, from)
+            var peer := _new_peer(_next_id, from, str(payload.get("connectionId", "")).left(40))
             _next_id += 1
-            peer["pc"].set_remote_description("offer", str(payload.get("sdp", "")))
+            peer["pc"].set_remote_description("offer", _sdp_of(payload))
         "ANSWER":
             if hosting or not _peers.has(1):
                 return
-            if payload.has("refus"):
-                _refused(str(payload["refus"]))
-            else:
-                _peers[1]["pc"].set_remote_description("answer", str(payload.get("sdp", "")))
+            _peers[1]["pc"].set_remote_description("answer", _sdp_of(payload))
         "CANDIDATE":
             for id: int in _peers:
                 if _peers[id]["address"] == from:
-                    _peers[id]["pc"].add_ice_candidate(str(payload.get("media", "")), int(payload.get("index", 0)), str(payload.get("name", "")))
+                    var ice: Dictionary = payload["candidate"] if payload.get("candidate") is Dictionary else {}
+                    _peers[id]["pc"].add_ice_candidate(str(ice.get("sdpMid", "")), int(ice.get("sdpMLineIndex", 0)), str(ice.get("candidate", "")))
         "EXPIRE":
             if not hosting and state == "connexion":
                 _refused("Aucun salon avec ce code.")
         "ERROR":
             _refused("Le service de connexion a refusé la demande.")
+
+
+func _sdp_of(payload: Dictionary) -> String:
+    return str(payload["sdp"].get("sdp", "")) if payload.get("sdp") is Dictionary else ""
 
 
 func _refused(reason: String) -> void:
@@ -257,7 +260,7 @@ func _refused(reason: String) -> void:
 
 # ---------- Liaisons directes ----------
 
-func _new_peer(id: int, address: String) -> Dictionary:
+func _new_peer(id: int, address: String, link: String) -> Dictionary:
     var pc := WebRTCPeerConnection.new()
     var peer := {"address": address, "pc": pc, "open": false, "seen": 0.0, "age": 0.0}
     if pc.initialize(ICE) != OK:
@@ -269,9 +272,12 @@ func _new_peer(id: int, address: String) -> Dictionary:
             # La bibliothèque native ne comprend pas le long message d'accueil des navigateurs :
             # c'est elle qui ouvre la liaison chiffrée, jamais l'inverse
             sdp = sdp.replace("a=setup:actpass", "a=setup:active")
-        _tell(address, type.to_upper(), {"sdp": sdp}))
+        var payload := {"sdp": {"type": type, "sdp": sdp}, "type": "data", "connectionId": link}
+        if type == "offer":
+            payload.merge({"label": link, "reliable": true, "serialization": "binary"})
+        _tell(address, type.to_upper(), payload))
     pc.ice_candidate_created.connect(func(media: String, index: int, candidate: String) -> void:
-        _tell(address, "CANDIDATE", {"media": media, "index": index, "name": candidate}))
+        _tell(address, "CANDIDATE", {"candidate": {"candidate": candidate, "sdpMid": media, "sdpMLineIndex": index}, "type": "data", "connectionId": link}))
     peer["sure"] = pc.create_data_channel("sure", {"negotiated": true, "id": 1})
     peer["fast"] = pc.create_data_channel("fast", {"negotiated": true, "id": 2, "ordered": false, "maxRetransmits": 0})
     _peers[id] = peer

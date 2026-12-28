@@ -373,8 +373,9 @@ func _flight(center: Vector2, player: Node3D) -> void:
                 var dir := Vector2.from_angle(a)
                 var from := center + dir * size.y * (0.42 + t * 0.4)
                 draw_line(from, from + dir * (40.0 + 90.0 * t) * rush, Color(1, 1, 1, 0.34 * rush * (1.0 - t)), 2.5, true)
-    _slant(Rect2(center.x - 250, size.y * 0.7, 500, 42), Color(0.02, 0.06, 0.18, 0.72), 10)
-    _text(Vector2(center.x, size.y * 0.7 + 28), text, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 490)
+    var line := size.y * (0.6 if touch else 0.7)
+    _slant(Rect2(center.x - 250, line, 500, 42), Color(0.02, 0.06, 0.18, 0.72), 10)
+    _text(Vector2(center.x, line + 28), text, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 490)
     if player.state == "baleine":
         return
     # Altimètre : la ligne jaune marque l'ouverture automatique
