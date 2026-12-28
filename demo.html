@@ -45,6 +45,20 @@ button:active{background:#087fa5}
  position:absolute;bottom:155px;width:100%;text-align:center;
  font-size:11px;color:#b9eaff
 }
+button:disabled{opacity:.45}
+#message{
+ position:absolute;top:24%;width:100%;text-align:center;
+ font-size:30px;font-weight:900;letter-spacing:4px;
+ text-shadow:0 0 18px #00bfff;opacity:0;transition:opacity .3s
+}
+#over{
+ position:absolute;inset:0;display:none;flex-direction:column;
+ align-items:center;justify-content:center;gap:16px;
+ background:#050817dd;pointer-events:auto;text-align:center
+}
+#over h2{margin:0;font-size:34px;letter-spacing:4px;color:#ff5c7f}
+#over p{margin:0;line-height:1.6}
+#replay{width:220px;border-radius:12px;font-size:16px}
 </style>
 </head>
 <body>
@@ -54,6 +68,7 @@ button:active{background:#087fa5}
  <div id="stats">
   <div id="health">VIE : 100</div>
   <div id="score">ÉLIMINATIONS : 0</div>
+  <div id="wave">VAGUE : 1</div>
  </div>
  <div id="hint">JOYSTICK : BOUGER · GLISSE : REGARDER</div>
  <div id="controls">
@@ -62,6 +77,12 @@ button:active{background:#087fa5}
    <button id="power">ARC</button>
    <button id="fire">FEU</button>
   </div>
+ </div>
+ <div id="message"></div>
+ <div id="over">
+  <h2>GAME OVER</h2>
+  <p id="result"></p>
+  <button id="replay">REJOUER</button>
  </div>
 </div>
 
@@ -82,15 +103,68 @@ resize();
 let player={x:0,z:0};
 let angle=0;
 let move={x:0,y:0};
-let score=0,health=100,flash=0;
+let score=0,health=100,flash=0,hurt=0;
+let wave=1,cooldown=0,pause=0,playing=true;
+let best=0;
+try{best=Number(localStorage.getItem("skyfall-best"))||0}catch(e){}
+
+const ARENA=22;      // rayon de l'arène
+const EYE=1.4;       // hauteur de la caméra
+const COOLDOWN=10;   // recharge de l'ARC en secondes
+const $=id=>document.getElementById(id);
 
 let enemies=[];
-for(let i=0;i<9;i++){
- enemies.push({
-  x:(Math.random()-.5)*18,
-  z:8+Math.random()*22,
-  alive:true
- });
+
+function hud(){
+ $("health").textContent="VIE : "+health;
+ $("health").style.color=health>30?"#55ffb0":"#ff5c7f";
+ $("score").textContent="ÉLIMINATIONS : "+score;
+ $("wave").textContent="VAGUE : "+wave;
+}
+
+let messageTimer;
+function message(text){
+ $("message").textContent=text;
+ $("message").style.opacity=1;
+ clearTimeout(messageTimer);
+ messageTimer=setTimeout(()=>$("message").style.opacity=0,1500);
+}
+
+function startWave(){
+ enemies=[];
+ let count=Math.min(4+wave*2,24);
+ // Chaque ennemi apparaît au bord, loin du joueur
+ for(let i=0;i<count;i++){
+  let a,x,z;
+  do{
+   a=Math.random()*Math.PI*2;
+   x=Math.sin(a)*(ARENA-2);
+   z=Math.cos(a)*(ARENA-2);
+  }while(Math.hypot(x-player.x,z-player.z)<12);
+  enemies.push({
+   x,z,alive:true,attack:0,
+   speed:Math.min(1.2+wave*.15,3.2)+Math.random()*.6
+  });
+ }
+ message("VAGUE "+wave);
+ hud();
+}
+
+function restart(){
+ player={x:0,z:0};
+ angle=0;score=0;health=100;wave=1;cooldown=0;pause=0;hurt=0;flash=0;
+ playing=true;
+ $("over").style.display="none";
+ startWave();
+}
+
+function gameOver(){
+ playing=false;
+ best=Math.max(best,score);
+ try{localStorage.setItem("skyfall-best",best)}catch(e){}
+ $("result").innerHTML="Vague "+wave+"<br>Éliminations : "+score+
+  "<br>Record : "+best;
+ $("over").style.display="flex";
 }
 
 function project(x,y,z){
@@ -102,67 +176,70 @@ function project(x,y,z){
  let f=Math.min(W,H)*.8;
  return {
   x:W/2+rx*f/rz,
-  y:H*.48-y*f/rz,
+  y:H*.48-(y-EYE)*f/rz,
   s:f/rz,
   depth:rz
  };
+}
+
+// Trace une ligne au sol, coupée au plan de la caméra
+function groundLine(x1,z1,x2,z2){
+ let sa=Math.sin(angle),ca=Math.cos(angle);
+ let d1=(x1-player.x)*sa+(z1-player.z)*ca-.3;
+ let d2=(x2-player.x)*sa+(z2-player.z)*ca-.3;
+ if(d1<0&&d2<0)return;
+ if(d1<0){let t=d1/(d1-d2);x1+=(x2-x1)*t;z1+=(z2-z1)*t}
+ else if(d2<0){let t=d2/(d2-d1);x2+=(x1-x2)*t;z2+=(z1-z2)*t}
+ let a=project(x1,0,z1),b=project(x2,0,z2);
+ if(!a||!b)return;
+ ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
 }
 
 function draw(){
  ctx.fillStyle="#071626";
  ctx.fillRect(0,0,W,H);
 
- let sky=ctx.createLinearGradient(0,0,0,H*.55);
+ let sky=ctx.createLinearGradient(0,0,0,H*.48);
  sky.addColorStop(0,"#050d1c");
  sky.addColorStop(1,"#164a69");
  ctx.fillStyle=sky;
- ctx.fillRect(0,0,W,H*.55);
+ ctx.fillRect(0,0,W,H*.48);
 
  ctx.fillStyle="#0a1a29";
- ctx.fillRect(0,H*.55,W,H*.45);
+ ctx.fillRect(0,H*.48,W,H*.52);
 
  // Sol futuriste
- for(let i=0;i<12;i++){
-  let y=H*.55+i*i*H*.003;
-  ctx.strokeStyle="#147b9a";
-  ctx.beginPath();
-  ctx.moveTo(0,y);
-  ctx.lineTo(W,y);
-  ctx.stroke();
+ ctx.lineWidth=1;
+ ctx.strokeStyle="#12617d";
+ for(let i=-24;i<=24;i+=3){
+  groundLine(i,-24,i,24);
+  groundLine(-24,i,24,i);
  }
 
- for(let i=-8;i<=8;i++){
-  ctx.strokeStyle="#12617d";
-  ctx.beginPath();
-  ctx.moveTo(W/2+i*30,H*.55);
-  ctx.lineTo(W/2+i*150,H);
-  ctx.stroke();
+ // Structures de l'arène et ennemis, du plus loin au plus proche
+ let objects=[];
+ for(let i=0;i<16;i++){
+  let a=i/16*Math.PI*2;
+  objects.push({p:project(Math.sin(a)*24,0,Math.cos(a)*24),pillar:true});
  }
+ for(let e of enemies)if(e.alive)objects.push({p:project(e.x,0,e.z)});
+ objects=objects.filter(o=>o.p).sort((a,b)=>b.p.depth-a.p.depth);
 
- // Structures de l'arène
- for(let i=0;i<12;i++){
-  let x=(i-6)*3;
-  let p=project(x,0,18);
-  if(!p)continue;
-  let size=p.s*.7;
-  ctx.fillStyle="#123b55";
-  ctx.fillRect(p.x-size/2,p.y-p.s*2,size,p.s*2);
-  ctx.fillStyle="#27c8e8";
-  ctx.fillRect(p.x-size/2,p.y-p.s*2,size,3);
- }
-
- // Ennemis
- for(let e of enemies){
-  if(!e.alive)continue;
-  let p=project(e.x,0,e.z);
-  if(!p)continue;
+ for(let {p,pillar} of objects){
   let s=p.s;
+  if(pillar){
+   ctx.fillStyle="#123b55";
+   ctx.fillRect(p.x-s*.5,p.y-s*5,s,s*5);
+   ctx.fillStyle="#27c8e8";
+   ctx.fillRect(p.x-s*.5,p.y-s*5,s,3);
+   continue;
+  }
   ctx.fillStyle="#ff426b";
   ctx.beginPath();
   ctx.arc(p.x,p.y-s*1.6,s*.25,0,Math.PI*2);
   ctx.fill();
   ctx.fillStyle="#253d5b";
-  ctx.fillRect(p.x-s*.3,p.y-s*1.4,s*.6,s*1.2);
+  ctx.fillRect(p.x-s*.3,p.y-s*1.4,s*.6,s*1.4);
   ctx.fillStyle="#ff7291";
   ctx.fillRect(p.x-s*.3,p.y-s*1.4,s*.6,3);
  }
@@ -183,17 +260,63 @@ function draw(){
   ctx.fillStyle="rgba(50,220,255,"+flash+")";
   ctx.fillRect(0,0,W,H);
   flash*=.8;
+  if(flash<.01)flash=0;
+ }
+ if(hurt>0){
+  ctx.fillStyle="rgba(255,30,70,"+hurt+")";
+  ctx.fillRect(0,0,W,H);
  }
  requestAnimationFrame(draw);
 }
 draw();
 
+function step(dt){
+ // Joystick vers le haut = avancer dans la direction du regard
+ player.x+=(Math.sin(angle)*move.y+Math.cos(angle)*move.x)*5*dt;
+ player.z+=(Math.cos(angle)*move.y-Math.sin(angle)*move.x)*5*dt;
+ let d=Math.hypot(player.x,player.z);
+ if(d>ARENA){player.x*=ARENA/d;player.z*=ARENA/d}
+
+ hurt=Math.max(0,hurt-dt);
+ cooldown=Math.max(0,cooldown-dt);
+ $("power").disabled=cooldown>0;
+ $("power").textContent=cooldown>0?Math.ceil(cooldown):"ARC";
+
+ for(let e of enemies){
+  if(!e.alive)continue;
+  let dx=player.x-e.x,dz=player.z-e.z,dist=Math.hypot(dx,dz);
+  e.attack=Math.max(0,e.attack-dt);
+  if(dist>1.5){
+   e.x+=dx/dist*e.speed*dt;
+   e.z+=dz/dist*e.speed*dt;
+  }else if(e.attack===0){
+   e.attack=1;
+   health=Math.max(0,health-10);
+   hurt=.4;
+   hud();
+   if(health===0){gameOver();return}
+  }
+ }
+
+ // Vague terminée : petite pause, bonus de vie, puis vague suivante
+ if(!enemies.some(e=>e.alive)){
+  if(pause===0){
+   pause=2;
+   health=Math.min(100,health+25);
+   message("VAGUE TERMINÉE  +25 VIE");
+   hud();
+  }else{
+   pause-=dt;
+   if(pause<=0){pause=0;wave++;startWave()}
+  }
+ }
+}
+
 let previous=performance.now();
 function update(t){
  let dt=Math.min((t-previous)/1000,.04);
  previous=t;
- player.x+=(-Math.sin(angle)*move.y+Math.cos(angle)*move.x)*5*dt;
- player.z+=(-Math.cos(angle)*move.y-Math.sin(angle)*move.x)*5*dt;
+ if(playing)step(dt);
  requestAnimationFrame(update);
 }
 requestAnimationFrame(update);
@@ -247,6 +370,7 @@ canvas.addEventListener("pointerup",()=>lookId=null);
 
 // Tir
 document.getElementById("fire").addEventListener("pointerdown",()=>{
+ if(!playing)return;
  flash=.3;
  let targets=enemies
   .filter(e=>e.alive)
@@ -257,13 +381,14 @@ document.getElementById("fire").addEventListener("pointerdown",()=>{
  if(targets.length){
   targets[0].e.alive=false;
   score++;
-  document.getElementById("score").textContent=
-   "ÉLIMINATIONS : "+score;
+  hud();
  }
 });
 
 // Pouvoir spécial
 document.getElementById("power").addEventListener("pointerdown",()=>{
+ if(!playing||cooldown>0)return;
+ cooldown=COOLDOWN;
  flash=.8;
  for(let e of enemies){
   if(e.alive&&Math.hypot(e.x-player.x,e.z-player.z)<10){
@@ -271,9 +396,11 @@ document.getElementById("power").addEventListener("pointerdown",()=>{
    score++;
   }
  }
- document.getElementById("score").textContent=
-  "ÉLIMINATIONS : "+score;
+ hud();
 });
+
+$("replay").addEventListener("click",restart);
+restart();
 </script>
 </body>
 </html>
