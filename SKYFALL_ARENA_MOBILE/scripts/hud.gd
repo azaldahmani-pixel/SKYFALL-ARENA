@@ -3,6 +3,11 @@ extends Control
 
 const Ui := preload("res://scripts/ui.gd")
 const Items := preload("res://scripts/items.gd")
+const Island := preload("res://scripts/island.gd")
+const Piece := preload("res://scripts/piece.gd")
+const Net := preload("res://scripts/reseau.gd")
+const MINI_SPAN := 230.0      # mètres visibles sur la mini-carte
+const FORGE := ["pont", "rempart", "pilier"]
 const LOOK_SPEED := 0.0052
 const CYAN := Ui.CYAN
 const BLUE := Color(0.25, 0.62, 1.0)
@@ -12,6 +17,7 @@ var touch := false
 var stick := Vector2.ZERO
 var firing := false
 var hurt := 0.0
+var big_map := false
 
 var _fingers := {}
 var _stick_origin := Vector2.ZERO
@@ -34,6 +40,8 @@ var _icons := {}
 var _map: Texture2D
 var _end: Control
 var _health_shown := 100.0
+var _again: Button
+var _wind := 0.0
 
 
 func _ready() -> void:
@@ -59,6 +67,9 @@ func buttons() -> Dictionary:
         "grappin": [Vector2(s.x - 222, s.y - 298), 47.0, "GRAPPIN"],
         "onde": [Vector2(s.x - 365, s.y - 135), 36.0, "ONDE"],
         "recharge": [Vector2(s.x - 350, s.y - 235), 32.0, "RECH."],
+        "pont": [Vector2(70, s.y - 330), 36.0, "PONT"],
+        "rempart": [Vector2(158, s.y - 330), 36.0, "REMPART"],
+        "pilier": [Vector2(246, s.y - 330), 36.0, "PILIER"],
     }
 
 
@@ -71,7 +82,7 @@ func slot_rect(i: int) -> Rect2:
 
 
 func action_rect() -> Rect2:
-    return Rect2(size.x / 2.0 - 170, size.y * 0.64, 340, 54)
+    return Rect2(size.x / 2.0 - 170, size.y * 0.62, 340, 52)
 
 
 func _input(event: InputEvent) -> void:
@@ -89,7 +100,15 @@ func _input(event: InputEvent) -> void:
             game.player.look(event.relative * LOOK_SPEED)
 
 
+func mini_rect() -> Rect2:
+    return Rect2(size.x - 198, 20, 176, 176)
+
+
 func _press(index: int, pos: Vector2) -> void:
+    if big_map or mini_rect().has_point(pos):
+        big_map = not big_map
+        _fingers[index] = "carte"
+        return
     if not _action.is_empty() and action_rect().grow(8).has_point(pos):
         _fingers[index] = "action"
         game.player.ability("action")
@@ -100,7 +119,10 @@ func _press(index: int, pos: Vector2) -> void:
             game.player.select(i)
             return
     var all := buttons()
+    var ground: bool = game.player.state in ["sol", "grappin"]
     for id: String in all:
+        if not ground and id != "saut":
+            continue
         if pos.distance_to(all[id][0]) < all[id][1] * 1.12:
             _fingers[index] = id
             if id == "tir":
@@ -182,6 +204,8 @@ func _process(delta: float) -> void:
     _place_time = maxf(0.0, _place_time - delta)
     _kill_time = maxf(0.0, _kill_time - delta)
     _health_shown = move_toward(_health_shown, game.player.health, delta * 60.0)
+    if big_map and (game.finished or not game.player.alive):
+        big_map = false
     for list: Array[Dictionary] in [_feed, _gains, _hits]:
         for i in range(list.size() - 1, -1, -1):
             list[i]["time"] -= delta
@@ -238,8 +262,11 @@ func _draw() -> void:
         _markers(player)
         if player.state in ["sol", "grappin"]:
             _crosshair(center, player)
+        else:
+            _flight(center, player)
         _damage_arcs(center, player)
         _vitals(player)
+        _forge(player)
         _slots(player)
         _progress(center, player)
         if touch:
@@ -324,10 +351,58 @@ func _scope(center: Vector2) -> void:
     draw_circle(center, 3.0, Ui.RED)
 
 
+# Baleine, piqué et vol plané : altitude, consigne et traits de vitesse.
+func _flight(center: Vector2, player: Node3D) -> void:
+    var key := "SAUT" if touch else "ESPACE"
+    var text := ""
+    var tint := CYAN
+    match player.state:
+        "baleine":
+            var left: float = (game.whale.LAST_CALL - game.whale.travelled) / game.whale.SPEED if game.whale else 0.0
+            text = "En attente des autres joueurs…" if game.waiting else ("%s : sauter de la baleine   (%d s)" % [key, maxi(0, ceili(left))] if game.whale and game.whale.travelled > game.whale.FIRST_CALL else "La baleine arrive au-dessus de l'île…")
+        "plane":
+            text = "%s : piquer vers le sol" % key if player.altitude > player.OPENING + 6.0 else "Atterrissage…"
+        "chute":
+            tint = Ui.YELLOW
+            text = "%s : planer en douceur" % key
+            var rush := clampf(-player.velocity.y / 44.0, 0.0, 1.0)
+            _wind += get_process_delta_time() * 9.0
+            for k in 22:
+                var a := k * 2.399 + floorf(_wind + k * 0.37) * 1.7
+                var t := fposmod(_wind + k * 0.37, 1.0)
+                var dir := Vector2.from_angle(a)
+                var from := center + dir * size.y * (0.42 + t * 0.4)
+                draw_line(from, from + dir * (40.0 + 90.0 * t) * rush, Color(1, 1, 1, 0.34 * rush * (1.0 - t)), 2.5, true)
+    _slant(Rect2(center.x - 250, size.y * 0.7, 500, 42), Color(0.02, 0.06, 0.18, 0.72), 10)
+    _text(Vector2(center.x, size.y * 0.7 + 28), text, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 490)
+    if player.state == "baleine":
+        return
+    # Altimètre : la ligne jaune marque l'ouverture automatique
+    var bar := Rect2(center.x + 330, center.y - 130, 12, 260)
+    draw_rect(bar.grow(3), Color(0.02, 0.05, 0.15, 0.7))
+    var level := clampf(player.altitude / 160.0, 0.0, 1.0)
+    draw_rect(Rect2(bar.position.x, bar.end.y - bar.size.y * level, bar.size.x, bar.size.y * level), Color(tint, 0.85))
+    var open_y: float = bar.end.y - bar.size.y * player.OPENING / 160.0
+    draw_line(Vector2(bar.position.x - 8, open_y), Vector2(bar.end.x + 8, open_y), Ui.YELLOW, 3.0)
+    _text(Vector2(bar.end.x + 14, bar.end.y - bar.size.y * level + 7), "%d m" % player.altitude, 19, Color.WHITE)
+
+
+# Réserve d'énergie de la forge céleste.
+func _forge(player: Node3D) -> void:
+    var x := size.x / 2.0 - 222 if touch else 34.0
+    var y := size.y - 186.0 if touch else size.y - 34.0
+    var gold := Color(1.0, 0.8, 0.3)
+    for k in 5:
+        var part := clampf((player.energy - k * Piece.COST) / Piece.COST, 0.0, 1.0)
+        var rect := Rect2(x + k * 74.4, y, 70, 9)
+        _slant(rect.grow(2), Color(0.02, 0.05, 0.15, 0.72), 4)
+        if part > 0.0:
+            _slant(Rect2(rect.position, Vector2(rect.size.x * part, rect.size.y)), gold if part >= 1.0 else Color(gold, 0.45), 4)
+    _text(Vector2(x + 390, y + 10), "FORGE", 14, Color(1.0, 0.88, 0.55), HORIZONTAL_ALIGNMENT_LEFT, 90, true)
+
+
 # Noms des équipiers et fanions.
 func _markers(player: Node3D) -> void:
-    if game.royale:
-        return
     for other in game.fighters:
         if other == player or not other.alive or other.team != player.team:
             continue
@@ -383,7 +458,7 @@ func _slots(player: Node3D) -> void:
             _text(rect.position + Vector2(6, 18), str(i + 1), 14, Color(1, 1, 1, 0.7))
     var held: Dictionary = player.item()
     if held["type"] == "arme":
-        var at := Vector2(size.x - 24, size.y - 118) if not touch else Vector2(size.x / 2.0 + 150, size.y - 182)
+        var at := Vector2(size.x - 24, size.y - 118) if not touch else Vector2(size.x / 2.0 + 214, size.y - 193)
         var text := "%d / %d" % [held["ammo"], Items.WEAPONS[held["id"]]["mag"]]
         _text(at, text, 27, Color.WHITE if held["ammo"] > 0 else Ui.RED, HORIZONTAL_ALIGNMENT_RIGHT, 300, true)
         if not touch:
@@ -412,6 +487,8 @@ func _progress(center: Vector2, player: Node3D) -> void:
 func _keys(player: Node3D) -> void:
     var list := [["A", "Grappin", "%d" % player.hooks if player.hooks > 0 else "%d s" % ceili(player.hook_wait), player.hooks > 0], ["SHIFT", "Dash", "" if player.dash_wait <= 0.0 else "%d s" % ceili(player.dash_wait), player.dash_wait <= 0.0], ["F", "Onde", "" if player.wave_wait <= 0.0 else "%d s" % ceili(player.wave_wait), player.wave_wait <= 0.0]]
     var x := 34.0
+    for k in 3:
+        list.append([["C", "V", "X"][k], ["Pont", "Rempart", "Pilier"][k], "", player.energy >= Piece.COST])
     for row: Array in list:
         var ready: bool = row[3]
         var text: String = "%s  %s %s" % [row[0], row[1], row[2]]
@@ -427,12 +504,21 @@ func _touch_controls(player: Node3D) -> void:
     draw_arc(origin, 78, 0, TAU, 48, Color(1, 1, 1, 0.5), 2.5, true)
     draw_circle(origin + stick * 78.0, 31, Color(1, 1, 1, 0.65))
     var waits := {"dash": [player.dash_wait, player.DASH_COOLDOWN], "onde": [player.wave_wait, player.WAVE_COOLDOWN], "grappin": [player.hook_wait if player.hooks == 0 else 0.0, player.HOOK_COOLDOWN]}
-    var tints := {"tir": Color(1.0, 0.36, 0.3), "grappin": Color(0.1, 0.7, 0.85), "viser": Color(0.9, 0.7, 0.2)}
+    var tints := {"tir": Color(1.0, 0.36, 0.3), "grappin": Color(0.1, 0.7, 0.85), "viser": Color(0.9, 0.7, 0.2), "pont": Color(0.75, 0.55, 0.15), "rempart": Color(0.75, 0.55, 0.15), "pilier": Color(0.75, 0.55, 0.15)}
     var all := buttons()
+    var ground: bool = player.state in ["sol", "grappin"]
     for id: String in all:
+        # En l'air, seul le bouton utile reste affiché
+        if not ground and id != "saut":
+            continue
         var pos: Vector2 = all[id][0]
         var r: float = all[id][1]
         var wait: Array = waits.get(id, [0.0, 1.0])
+        if id in FORGE and player.energy < Piece.COST:
+            draw_circle(pos, r, Color(0.1, 0.1, 0.16, 0.4))
+            draw_arc(pos, r, 0, TAU, 40, Color(1, 1, 1, 0.3), 2.5, true)
+            _text(pos + Vector2(0, 5), all[id][2], 12, Color(1, 1, 1, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 90)
+            continue
         var tint: Color = tints.get(id, Color(0.16, 0.36, 0.68))
         var held: bool = _fingers.values().has(id) or id == "viser" and player.aiming
         draw_circle(pos, r, Color(tint, 0.3 if wait[0] > 0.0 else (0.85 if held else 0.55)))
@@ -442,30 +528,79 @@ func _touch_controls(player: Node3D) -> void:
         var label: String = str(ceili(wait[0])) if wait[0] > 0.0 else all[id][2]
         if id == "tir" and player.item()["type"] == "soin":
             label = "UTILISER"
+        if id == "saut" and not ground:
+            label = {"plane": "PIQUER", "chute": "PLANER", "baleine": "SAUTER"}.get(player.state, label)
+        if id in FORGE:
+            label = ""
+            _forge_icon(id, pos)
         _text(pos + Vector2(0, 6), label, 16 if id != "tir" else 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140)
         if id == "grappin":
             for k in player.HOOK_CHARGES:
                 draw_circle(pos + Vector2(-7 + k * 14, 23), 4.5, Color.WHITE if k < player.hooks else Color(1, 1, 1, 0.25))
 
 
+func _forge_icon(id: String, pos: Vector2) -> void:
+    match id:
+        "pont":
+            draw_line(pos + Vector2(-17, 11), pos + Vector2(17, -9), Color.WHITE, 6.0, true)
+            for k in 3:
+                draw_line(pos + Vector2(-11 + k * 11, 8 - k * 6.5), pos + Vector2(-11 + k * 11, 17), Color(1, 1, 1, 0.7), 2.0, true)
+        "rempart":
+            for k in 3:
+                draw_rect(Rect2(pos + Vector2(-17 + k * 12, -11 - (4 if k == 1 else 0)), Vector2(10, 24 + (4 if k == 1 else 0))), Color.WHITE)
+        "pilier":
+            draw_colored_polygon(PackedVector2Array([pos + Vector2(-9, 16), pos + Vector2(-9, -4), pos + Vector2(9, -4), pos + Vector2(9, 16)]), Color.WHITE)
+            draw_colored_polygon(PackedVector2Array([pos + Vector2(-9, -9), pos + Vector2(9, -9), pos + Vector2(0, -19)]), Color.WHITE)
+
+
 func _minimap(player: Node3D) -> void:
-    var w := 176.0
-    var rect := Rect2(size.x - w - 22, 20, w, w)
-    var center := rect.get_center()
+    var rect := mini_rect()
+    var here := Vector2(player.focus.global_position.x, player.focus.global_position.z)
+    var middle := here
+    var span := MINI_SPAN
+    if big_map:
+        var side := size.y - 60.0
+        rect = Rect2((size.x - side) / 2.0, 30, side, side)
+        middle = Vector2.ZERO
+        span = Island.MAP_SIZE
+        draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.03, 0.1, 0.6))
+    else:
+        middle = middle.clamp(Vector2.ONE * -(Island.MAP_SIZE - span) / 2.0, Vector2.ONE * (Island.MAP_SIZE - span) / 2.0)
+    var ratio := rect.size.x / span
+    # Du terrain vers l'écran, centré sur « middle »
+    var center := rect.get_center() - middle * ratio
     draw_rect(rect.grow(4), Color(0.02, 0.05, 0.16, 0.85))
-    draw_texture_rect(_map, rect, false)
-    # La carte couvre 300 m de côté
-    var ratio := w / 300.0
+    var pixels := _map.get_size().x / Island.MAP_SIZE
+    draw_texture_rect_region(_map, rect, Rect2((middle + Vector2.ONE * (Island.MAP_SIZE - span) / 2.0) * pixels, Vector2.ONE * span * pixels))
+    if game.whale:
+        var a: Vector2 = game.whale.at(0.0)
+        var b: Vector2 = game.whale.at(game.whale.HALF * 2.0)
+        for k in 40:
+            var p: Vector2 = center + a.lerp(b, k / 40.0) * ratio
+            if rect.has_point(p):
+                draw_circle(p, 2.0 if not big_map else 3.5, Color(0.75, 0.95, 1.0, 0.8))
+        var whale: Vector2 = center + game.whale.at(game.whale.travelled) * ratio
+        if rect.grow(-6).has_point(whale):
+            var ahead := Vector2.from_angle(game.whale.angle)
+            draw_colored_polygon(PackedVector2Array([whale + ahead * 13, whale + ahead.orthogonal() * 6, whale - ahead * 13, whale - ahead.orthogonal() * 6]), Color(0.35, 0.3, 0.95))
+            draw_circle(whale, 3.0, Color.WHITE)
     _ring(rect, center + game.zone_center * ratio, game.zone_radius * ratio, Color(0.7, 0.35, 1.0), 3.0)
     _ring(rect, center + game.next_center * ratio, game.next_radius * ratio, Color.WHITE, 1.5)
+    if big_map:
+        for key: String in Island.PLACES:
+            _text(center + Island.PLACES[key][0] * ratio, key, 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 220, true)
     for other in game.fighters:
         if other.alive and other != player and other.team == player.team:
-            draw_circle(center + Vector2(other.global_position.x, other.global_position.z) * ratio, 4.0, BLUE)
-    var pos := (center + Vector2(player.global_position.x, player.global_position.z) * ratio).clamp(rect.position + Vector2(8, 8), rect.end - Vector2(8, 8))
+            draw_circle((center + Vector2(other.global_position.x, other.global_position.z) * ratio).clamp(rect.position + Vector2(6, 6), rect.end - Vector2(6, 6)), 4.0 if not big_map else 6.0, BLUE)
+    var pos := (center + here * ratio).clamp(rect.position + Vector2(8, 8), rect.end - Vector2(8, 8))
     var dir := Vector2(-sin(player.yaw), -cos(player.yaw))
     var side := dir.orthogonal()
     draw_colored_polygon(PackedVector2Array([pos + dir * 12, pos - dir * 7 + side * 8, pos - dir * 3, pos - dir * 7 - side * 8]), Color(0, 0, 0, 0.6))
     draw_colored_polygon(PackedVector2Array([pos + dir * 10, pos - dir * 6 + side * 6, pos - dir * 3, pos - dir * 6 - side * 6]), Ui.YELLOW)
+    if big_map:
+        draw_rect(rect, Color(1, 1, 1, 0.65), false, 2.0)
+        _text(Vector2(size.x / 2.0, size.y - 8), "Touche la carte pour la fermer" if touch else "M : fermer la carte", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+        return
     draw_rect(rect, Color(1, 1, 1, 0.65), false, 2.0)
     var y := rect.end.y + 26
     var right := rect.end.x
@@ -480,9 +615,14 @@ func _minimap(player: Node3D) -> void:
             var s := k * 2 - 1
             var tint := BLUE if k == 0 else Ui.RED
             _slant(Rect2(mid + (s * 74 - 62), 14, 118, 44), Color(tint, 0.85), 10 * -s)
-            _text(Vector2(mid + s * 40, 47), str(game.score[k]), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60, true)
-            for i in game.alive_count(k):
+            _text(Vector2(mid + s * 40, 47), str(game.score[_side(k)]), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60, true)
+            for i in game.alive_count(_side(k)):
                 draw_circle(Vector2(mid + s * (66 + i * 13), 36), 4.5, Color.WHITE)
+
+
+# Mon équipe est toujours à gauche, en bleu.
+func _side(k: int) -> int:
+    return game.player.team if k == 0 else 1 - game.player.team
 
 
 # Cercle limité au cadre de la mini-carte.
@@ -548,7 +688,7 @@ func show_end(won: bool, rank: int, coins: int, xp: int) -> void:
     title.add_theme_color_override("font_outline_color", Ui.NAVY)
     title.add_theme_constant_override("outline_size", 14)
     column.add_child(title)
-    var line := "Place %d sur %d" % [rank, game.fighters.size()] if game.royale else "Score final : %d – %d" % game.score
+    var line := "Place %d sur %d" % [rank, game.team_total()] if game.royale else "Score final : %d – %d" % [game.score[_side(0)], game.score[_side(1)]]
     column.add_child(Ui.label(line, 28))
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", 14)
@@ -565,14 +705,36 @@ func show_end(won: bool, rank: int, coins: int, xp: int) -> void:
             part.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
             cell.add_child(part)
         row.add_child(card)
-    var again := Ui.button("REJOUER", 34, Ui.YELLOW, func() -> void: get_tree().reload_current_scene(), Ui.NAVY)
-    again.custom_minimum_size = Vector2(440, 78)
-    column.add_child(again)
-    var lobby := Ui.button("RETOUR AU LOBBY", 24, Color(0.1, 0.26, 0.6), func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"))
-    lobby.custom_minimum_size = Vector2(440, 60)
-    column.add_child(lobby)
+    if Net.current:
+        _again = Ui.button("RETOUR AU SALON", 30, Ui.YELLOW, func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"), Ui.NAVY)
+        var leave := Ui.button("QUITTER LE SALON", 22, Color(0.1, 0.26, 0.6), func() -> void:
+            Net.close()
+            get_tree().change_scene_to_file("res://scenes/Main.tscn"))
+        leave.custom_minimum_size = Vector2(440, 58)
+        _again.custom_minimum_size = Vector2(440, 78)
+        column.add_child(_again)
+        column.add_child(leave)
+        if game.host and not game.finished:
+            # Si l'hôte part, la partie s'arrête pour tout le monde
+            _again.disabled = true
+            _again.text = "PARTIE EN COURS…"
+            leave.text = "QUITTER (ARRÊTE LA PARTIE)"
+    else:
+        var again := Ui.button("REJOUER", 34, Ui.YELLOW, func() -> void: get_tree().reload_current_scene(), Ui.NAVY)
+        again.custom_minimum_size = Vector2(440, 78)
+        column.add_child(again)
+        var lobby := Ui.button("RETOUR AU LOBBY", 24, Color(0.1, 0.26, 0.6), func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"))
+        lobby.custom_minimum_size = Vector2(440, 60)
+        column.add_child(lobby)
     column.modulate.a = 0.0
     column.position.x -= 60
     var tween := create_tween().set_parallel()
     tween.tween_property(column, "modulate:a", 1.0, 0.35)
     tween.tween_property(column, "position:x", column.position.x + 60, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# La partie est vraiment terminée pour tout le monde.
+func game_over() -> void:
+    if _again and _again.disabled:
+        _again.disabled = false
+        _again.text = "RETOUR AU SALON"

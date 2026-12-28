@@ -65,6 +65,10 @@ func _unhandled_input(event: InputEvent) -> void:
             KEY_F: ability("onde")
             KEY_R: ability("recharge")
             KEY_E: ability("action")
+            KEY_C: ability("pont")
+            KEY_V: ability("rempart")
+            KEY_X: ability("pilier")
+            KEY_M: hud.big_map = not hud.big_map
             KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: select(event.physical_keycode - KEY_1)
             KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -78,6 +82,12 @@ func ability(id: String) -> void:
         "onde": shock_wave()
         "recharge": reload()
         "action": game.interact(self)
+        "pont", "rempart", "pilier":
+            if build(id):
+                _shake = minf(1.0, _shake + 0.15)
+                _notify(Save.progress("forge"))
+            elif energy < Piece.COST and state == "sol":
+                hud.toast("Énergie de forge insuffisante")
         "viser": aiming = not aiming and item()["type"] == "arme"
         "grappin":
             if hook(_aim_point(true)):
@@ -108,7 +118,7 @@ func _physics_process(delta: float) -> void:
     if not hud.touch:
         var active := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
         firing = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-        aiming = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and item()["type"] == "arme" and state != "chute" and state != "plane"
+        aiming = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and item()["type"] == "arme" and state in ["sol", "grappin"]
     if firing:
         # Les armes non automatiques demandent un appui par tir, sauf au tactile
         var auto: bool = item()["type"] == "arme" and Items.WEAPONS[item()["id"]]["auto"]
@@ -130,8 +140,14 @@ func update_camera(delta: float) -> void:
     var side := 0.62
     var height := 1.72
     if state == "chute" and focus == self:
-        target_fov = 88.0
-        length = 6.5
+        # Plus on tombe vite, plus le champ de vision s'ouvre
+        target_fov = lerpf(76.0, 96.0, clampf(-velocity.y / 44.0, 0.0, 1.0))
+        length = 5.6
+        _shake = maxf(_shake, clampf(-velocity.y / 44.0, 0.0, 1.0) * 0.16)
+    elif state == "baleine" and focus == self:
+        target_fov = 80.0
+        length = 9.0
+        height = 2.6
     elif state == "plane" and focus == self:
         length = 7.5
         height = 2.2
@@ -211,6 +227,14 @@ func landed_hit(victim: Node3D, amount: float, head: bool, at: Vector3) -> void:
     game.play_ui("tete" if head else "touche")
     if head:
         _notify(Save.progress("tetes"))
+
+
+func take_damage(amount: float, from: Node3D) -> float:
+    var before := alive
+    var dealt := super(amount, from)
+    if before and not alive:
+        aiming = false
+    return dealt
 
 
 func was_hit(from: Node3D) -> void:

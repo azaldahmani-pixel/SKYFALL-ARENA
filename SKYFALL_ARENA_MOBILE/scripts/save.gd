@@ -3,7 +3,7 @@ extends RefCounted
 
 const PATH := "user://skyfall.json"
 const MODES := [
-    {"id": "royale", "name": "BATTLE ROYALE", "text": "20 joueurs, un seul survivant", "team": 1},
+    {"id": "royale", "name": "BATTLE ROYALE", "text": "24 combattants, un seul survivant", "team": 1},
     {"id": "duo", "name": "2 V 2", "text": "Par équipe, premier à 3 manches", "team": 2},
     {"id": "trio", "name": "3 V 3", "text": "Par équipe, premier à 3 manches", "team": 3},
     {"id": "cinq", "name": "5 V 5", "text": "Par équipe, premier à 3 manches", "team": 5},
@@ -12,6 +12,7 @@ const QUESTS := {
     "elims": {"text": "Élimine %d adversaires", "goal": 5, "coins": 100},
     "coffres": {"text": "Ouvre %d coffres", "goal": 8, "coins": 80},
     "grappin": {"text": "Utilise le grappin %d fois", "goal": 15, "coins": 80},
+    "forge": {"text": "Forge %d constructions de lumière", "goal": 20, "coins": 90},
     "tetes": {"text": "Réussis %d tirs à la tête", "goal": 5, "coins": 120},
     "victoires": {"text": "Victoires à décrocher : %d", "goal": 1, "coins": 200},
 }
@@ -26,7 +27,7 @@ static func load_data() -> void:
         "coins": 500, "xp": 0, "skin": "nova", "glider": "delta", "mode": 0,
         "skins": ["nova", "kael"], "gliders": ["delta"],
         "games": 0, "wins": 0, "elims": 0, "best": 0,
-        "quests": {}, "sens": 1.0, "volume": 0.8, "quality": 0,
+        "nom": "", "quests": {}, "sens": 1.0, "volume": 0.8, "quality": 0,
     }
     if FileAccess.file_exists(PATH):
         var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
@@ -35,7 +36,13 @@ static func load_data() -> void:
     for id: String in QUESTS:
         if not data["quests"].has(id):
             data["quests"][id] = {"count": 0, "step": 1}
+    if str(data["nom"]) == "":
+        data["nom"] = random_name()
     apply_volume()
+
+
+static func random_name() -> String:
+    return ["Comète", "Orage", "Pixel", "Lynx", "Zénith", "Faucon", "Prisme", "Nova"].pick_random() + str(randi_range(10, 99))
 
 
 static func store() -> void:

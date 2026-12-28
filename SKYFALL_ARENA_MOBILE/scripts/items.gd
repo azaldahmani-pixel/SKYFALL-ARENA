@@ -5,17 +5,18 @@ const Kit := preload("res://scripts/kit.gd")
 
 const RARITY := [
     {"name": "Commun", "color": Color(0.68, 0.74, 0.8), "power": 1.0},
-    {"name": "Rare", "color": Color(0.16, 0.62, 1.0), "power": 1.07},
-    {"name": "Épique", "color": Color(0.72, 0.32, 1.0), "power": 1.14},
-    {"name": "Légendaire", "color": Color(1.0, 0.66, 0.12), "power": 1.22},
+    {"name": "Rare", "color": Color(0.16, 0.62, 1.0), "power": 1.06},
+    {"name": "Épique", "color": Color(0.72, 0.32, 1.0), "power": 1.12},
+    {"name": "Légendaire", "color": Color(1.0, 0.66, 0.12), "power": 1.18},
 ]
 # fore : où la main gauche tient l'arme. kick : recul visuel.
 const WEAPONS := {
-    "pistolet": {"name": "Pistolet", "damage": 21.0, "delay": 0.19, "auto": false, "mag": 14, "reload": 1.2, "range": 60.0, "spread": 0.009, "pellets": 1, "head": 1.6, "zoom": 55.0, "kick": 0.5, "muzzle": Vector3(0, 0.075, -0.2), "fore": Vector3(-0.02, -0.02, 0.0)},
-    "pompe": {"name": "Fusil à pompe", "damage": 10.0, "delay": 0.95, "auto": false, "mag": 6, "reload": 2.8, "range": 30.0, "spread": 0.042, "pellets": 10, "head": 1.5, "zoom": 58.0, "kick": 1.6, "muzzle": Vector3(0, 0.085, -0.62), "fore": Vector3(0, 0.03, -0.27)},
-    "assaut": {"name": "Fusil d'assaut", "damage": 23.0, "delay": 0.15, "auto": true, "mag": 30, "reload": 2.1, "range": 110.0, "spread": 0.01, "pellets": 1, "head": 1.5, "zoom": 48.0, "kick": 0.6, "muzzle": Vector3(0, 0.07, -0.63), "fore": Vector3(0, 0.02, -0.28)},
-    "sniper": {"name": "Sniper", "damage": 98.0, "delay": 1.5, "auto": false, "mag": 4, "reload": 2.7, "range": 260.0, "spread": 0.03, "pellets": 1, "head": 2.0, "zoom": 16.0, "kick": 2.2, "muzzle": Vector3(0, 0.075, -1.0), "fore": Vector3(0, 0.02, -0.28)},
+    "pistolet": {"name": "Pistolet", "damage": 10.0, "delay": 0.19, "auto": false, "mag": 14, "reload": 1.2, "range": 60.0, "spread": 0.009, "pellets": 1, "head": 1.35, "zoom": 55.0, "kick": 0.5, "muzzle": Vector3(0, 0.075, -0.2), "fore": Vector3(-0.02, -0.02, 0.0)},
+    "pompe": {"name": "Fusil à pompe", "damage": 6.0, "delay": 0.95, "auto": false, "mag": 6, "reload": 2.8, "range": 30.0, "spread": 0.042, "pellets": 10, "head": 1.35, "zoom": 58.0, "kick": 1.6, "muzzle": Vector3(0, 0.085, -0.62), "fore": Vector3(0, 0.03, -0.27)},
+    "assaut": {"name": "Fusil d'assaut", "damage": 7.5, "delay": 0.15, "auto": true, "mag": 30, "reload": 2.1, "range": 110.0, "spread": 0.01, "pellets": 1, "head": 1.35, "zoom": 48.0, "kick": 0.6, "muzzle": Vector3(0, 0.07, -0.63), "fore": Vector3(0, 0.02, -0.28)},
+    "sniper": {"name": "Sniper", "damage": 62.0, "delay": 1.5, "auto": false, "mag": 4, "reload": 2.7, "range": 260.0, "spread": 0.03, "pellets": 1, "head": 1.75, "zoom": 16.0, "kick": 2.2, "muzzle": Vector3(0, 0.075, -1.0), "fore": Vector3(0, 0.02, -0.28)},
 }
+const ORDER := ["pistolet", "pompe", "assaut", "sniper", "kit", "mini", "gros"]
 const HEALS := {
     "kit": {"name": "Kit de soins", "time": 4.0, "health": 100.0, "shield": 0.0, "limit": 100.0, "stack": 3, "color": Color(0.3, 1.0, 0.55)},
     "mini": {"name": "Mini bouclier", "time": 1.5, "health": 0.0, "shield": 25.0, "limit": 50.0, "stack": 6, "color": Color(0.3, 0.8, 1.0)},

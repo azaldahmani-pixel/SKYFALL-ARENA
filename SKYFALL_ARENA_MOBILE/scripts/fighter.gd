@@ -6,21 +6,30 @@ signal died(fighter: Node3D, killer: Node3D)
 const Character := preload("res://scripts/character.gd")
 const Items := preload("res://scripts/items.gd")
 const Sounds := preload("res://scripts/sounds.gd")
+const Piece := preload("res://scripts/piece.gd")
 
-const SPEED := 6.8
-const JUMP := 9.0
+const SPEED := 5.5
+const JUMP := 8.8
 const GRAVITY := 22.0
-const DASH_COOLDOWN := 5.0
+const DASH_COOLDOWN := 6.0
 const WAVE_COOLDOWN := 14.0
-const WAVE_RADIUS := 8.0
+const WAVE_RADIUS := 7.0
 const HOOK_RANGE := 48.0
-const HOOK_SPEED := 27.0
+const HOOK_SPEED := 20.0
 const HOOK_CHARGES := 2
 const HOOK_COOLDOWN := 7.0
 const SLOTS := 5
 const HEAD := 1.52
+const GLIDE_FALL := -6.5
+const GLIDE_SPEED := 14.0
+const DIVE_FALL := -44.0
+const DIVE_SPEED := 12.0
+const OPENING := 28.0        # hauteur où le planeur s'ouvre tout seul
 
 var game: Node3D
+var index := 0                # rang dans la partie, identique sur tous les appareils
+var owner_id := 1             # appareil qui commande ce combattant
+var simulated := true         # commandé ici, ou simple reflet d'un autre appareil
 var model := Character.new()
 var display_name := ""
 var team := 0
@@ -30,7 +39,7 @@ var slots: Array[Dictionary] = []
 var slot := 0
 var kills := 0
 var alive := true
-var state := "sol"
+var state := "sol"             # sol, chute (piqué), plane, grappin, baleine
 var frozen := false
 var aiming := false
 var pitch := 0.0
@@ -43,7 +52,15 @@ var hooks := HOOK_CHARGES
 var hook_wait := 0.0
 var reload_time := -1.0
 var use_time := -1.0
+var energy := 100.0           # pour les constructions de lumière
+var altitude := 0.0
+var _rescue := false          # une bourrasque ramène vers l'île, une fois par saut
+var _gust := 0.0
+var lifted := false
 
+var _seat := Vector2.ZERO     # place sur le dos de la baleine
+var _build_wait := 0.0
+var _lift_sound := 0.0
 var _dash_time := 0.0
 var _dash_dir := Vector3.ZERO
 var _push := Vector3.ZERO
@@ -103,6 +120,7 @@ func reset() -> void:
     fire_wait = 0.0
     hooks = HOOK_CHARGES
     hook_wait = 0.0
+    energy = 100.0
     slots.clear()
     for i in SLOTS:
         slots.append({})
@@ -112,6 +130,17 @@ func reset() -> void:
     model.glider.open = 0.0
     model.glider.fold()
     set_physics_process(true)
+
+
+# Reflet du tir d'un combattant commandé par un autre appareil.
+func echo_shot(id: String, rarity: int, ends: PackedVector3Array) -> void:
+    _alert = 1.6
+    var muzzle := model.muzzle()
+    for end in ends:
+        game.show_tracer(muzzle, end, Items.RARITY[rarity]["color"])
+    model.fire()
+    play("tir_" + id)
+    game.show_flash(muzzle, 1.6 if id in ["pompe", "sniper"] else 1.0)
 
 
 func hostile(other: Node3D) -> bool:
@@ -139,13 +168,33 @@ func move(delta: float, direction: Vector3, jump: bool) -> void:
         direction = Vector3.ZERO
         jump = false
     match state:
+        "baleine":
+            _ride(delta, direction, jump)
+            _animate(delta)
+            return
         "chute", "plane": _fly(delta, direction, jump)
         "grappin": _pull(delta, jump)
         _: _walk(delta, direction, jump)
     move_and_slide()
+    if state == "sol" and is_on_wall() and is_on_floor() and direction.length() > 0.2:
+        _step_up(direction)
     _animate(delta)
     if global_position.y < -45.0:
         take_damage(9999.0, null)
+
+
+# Seuils, marches et rebords bas : on les franchit en marchant.
+func _step_up(direction: Vector3) -> void:
+    var ahead := Vector3(direction.x, 0, direction.z).normalized() * 0.4
+    var up := Vector3.UP * 0.5
+    if test_move(global_transform, up) or test_move(global_transform.translated(up), ahead):
+        return
+    var hit: Dictionary = raycast(global_position + ahead + up, global_position + ahead, 1)
+    if hit.is_empty() or hit["normal"].y < 0.7:
+        return
+    var rise: float = hit["position"].y - global_position.y
+    if rise > 0.03:
+        global_position += Vector3(0, rise + 0.02, 0) + ahead * 0.35
 
 
 func _timers(delta: float) -> void:
@@ -153,6 +202,9 @@ func _timers(delta: float) -> void:
     dash_wait = maxf(0.0, dash_wait - delta)
     wave_wait = maxf(0.0, wave_wait - delta)
     _alert = maxf(0.0, _alert - delta)
+    _build_wait = maxf(0.0, _build_wait - delta)
+    _lift_sound = maxf(0.0, _lift_sound - delta)
+    energy = minf(100.0, energy + delta * game.energy_flow(self))
     if hooks < HOOK_CHARGES:
         hook_wait -= delta
         if hook_wait <= 0.0:
@@ -172,21 +224,72 @@ func _timers(delta: float) -> void:
             _consume(stats)
 
 
+# Debout sur la baleine : on marche sur la selle, on saute quand on veut.
+func board(seat: Vector2) -> void:
+    state = "baleine"
+    _rescue = true
+    _seat = seat
+    velocity = Vector3.ZERO
+
+
+func _ride(delta: float, direction: Vector3, jump: bool) -> void:
+    var whale: Node3D = game.whale
+    var local := whale.global_basis.inverse() * direction.limit_length(1.0)
+    _seat += Vector2(local.x, local.z) * SPEED * delta
+    var deck: Vector2 = whale.DECK
+    var reach := (_seat / deck).length()
+    if reach > 1.0:
+        _seat /= reach
+    velocity = direction.limit_length(1.0) * SPEED
+    global_position = whale.global_transform * Vector3(_seat.x, whale.DECK_Y, _seat.y)
+    if (jump and whale.travelled > whale.FIRST_CALL) or whale.travelled > whale.LAST_CALL:
+        # Grand saut vers l'extérieur, en piqué
+        state = "chute"
+        velocity = whale.direction() * whale.SPEED * 0.7 + whale.global_basis.x * signf(_seat.x + 0.01) * 9.0 + Vector3.UP * 7.0
+        global_position += Vector3(0, 0.3, 0)
+        play("dash")
+
+
+# En l'air, SAUT passe du vol plané au piqué et inversement.
 func _fly(delta: float, direction: Vector3, jump: bool) -> void:
     var gliding := state == "plane"
-    var flat := Vector3(velocity.x, 0, velocity.z).move_toward(direction.limit_length(1.0) * (15.0 if gliding else 20.0), delta * 26.0)
-    var fall := -7.0 if gliding else -30.0
-    velocity = Vector3(flat.x, move_toward(velocity.y, fall, delta * (55.0 if gliding else 18.0)), flat.z)
-    if not gliding:
-        # Ouverture automatique à l'approche du sol
-        var floor_hit := raycast(global_position, global_position + Vector3.DOWN * 30.0, 1)
-        if jump or not floor_hit.is_empty() or global_position.y < 26.0:
-            state = "plane"
-            model.glider.deploy()
-            play("planeur")
+    var below := raycast(global_position, global_position + Vector3.DOWN * 260.0, 1)
+    altitude = global_position.y - below["position"].y if not below.is_empty() else 260.0
+    if jump:
+        if not gliding:
+            _open_glider()
+        elif altitude > OPENING + 6.0:
+            state = "chute"
+            model.glider.fold()
+            play("dash")
+    elif not gliding and altitude < OPENING or not gliding and global_position.y < 6.0:
+        _open_glider()
+    gliding = state == "plane"
+    var flat := Vector3(velocity.x, 0, velocity.z).move_toward(direction.limit_length(1.0) * (GLIDE_SPEED if gliding else DIVE_SPEED), delta * (24.0 if gliding else 16.0))
+    var fall := GLIDE_FALL if gliding else DIVE_FALL
+    velocity = Vector3(flat.x, move_toward(velocity.y, fall, delta * (75.0 if gliding else 26.0)), flat.z)
+    # Tombé à côté de l'île en sautant de la baleine : le vent te remonte
+    if _rescue and below.is_empty() and global_position.y < 16.0:
+        _rescue = false
+        _gust = 3.0
+        _open_glider()
+        play("vent")
+    if _gust > 0.0:
+        _gust = _gust - delta if global_position.y < 52.0 else 0.0
+        var home := -Vector3(global_position.x, 0, global_position.z).normalized() * 16.0 * clampf((global_position.y - 20.0) / 10.0, 0.0, 1.0)
+        velocity = Vector3(home.x, 24.0, home.z)
     if is_on_floor():
         state = "sol"
+        _rescue = false
+        _gust = 0.0
+        altitude = 0.0
         model.glider.fold()
+
+
+func _open_glider() -> void:
+    state = "plane"
+    model.glider.deploy()
+    play("planeur")
 
 
 func _walk(delta: float, direction: Vector3, jump: bool) -> void:
@@ -194,9 +297,9 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
     _push = _push.move_toward(Vector3.ZERO, delta * 30.0)
     var speed := SPEED
     if use_time >= 0.0:
-        speed = 3.6
+        speed = 3.0
     elif aiming:
-        speed = 4.2
+        speed = 3.5
     var target := direction.limit_length(1.0) * speed
     var flat := Vector3(velocity.x, 0, velocity.z)
     var control := 65.0
@@ -205,7 +308,7 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
         control = 9.0 if flat.length() > speed * 1.1 else 28.0
     flat = flat.move_toward(target, control * delta)
     if _dash_time > 0.0:
-        flat = _dash_dir * 21.0
+        flat = _dash_dir * 15.0
     velocity = Vector3(flat.x, velocity.y - GRAVITY * delta, flat.z)
     if is_on_floor():
         if jump:
@@ -215,7 +318,33 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
             if pad.distance_squared_to(global_position) < 2.6:
                 velocity.y = 23.0
                 play("tremplin")
+        if game.island.is_lava(global_position):
+            # La lave brûle et projette en l'air : on peut toujours en ressortir
+            velocity.y = 21.0
+            play("tremplin")
+            take_damage(6.0, null)
+    elif jump and velocity.y < 6.0 and not lifted:
+        # Sauter de haut permet de rouvrir le planeur
+        if raycast(global_position, global_position + Vector3.DOWN * 9.0, 1).is_empty():
+            _open_glider()
+    _rise(delta)
     velocity += _push * delta * 10.0
+
+
+# Colonnes de vent : elles portent jusqu'en haut, même sans grappin.
+func _rise(delta: float) -> void:
+    lifted = false
+    for lift: Dictionary in game.island.lifts:
+        var foot: Vector3 = lift["pos"]
+        var offset := global_position - foot
+        if absf(offset.x) > 1.7 or absf(offset.z) > 1.7 or offset.y < -0.6 or global_position.y > lift["top"] or Vector2(offset.x, offset.z).length() > 1.7:
+            continue
+        lifted = true
+        velocity.y = move_toward(velocity.y, clampf((lift["top"] - global_position.y) * 4.0, 1.5, 10.0), delta * 60.0)
+        if _lift_sound <= 0.0:
+            _lift_sound = 2.5
+            play("vent")
+        return
 
 
 func dash(direction: Vector3) -> void:
@@ -229,7 +358,7 @@ func dash(direction: Vector3) -> void:
 
 
 func hook(target: Vector3) -> bool:
-    if hooks <= 0 or state in ["chute", "plane", "grappin"] or not alive or frozen:
+    if hooks <= 0 or state != "sol" or not alive or frozen:
         return false
     var from := chest()
     var hit := raycast(from, from + (target - from).normalized() * HOOK_RANGE, 1)
@@ -271,15 +400,52 @@ func shock_wave() -> void:
     wave_wait = WAVE_COOLDOWN
     play("onde")
     game.show_wave(global_position, WAVE_RADIUS)
+    game.tell({"t": "onde", "i": index})
     for other in game.fighters.duplicate():
         if not hostile(other) or not other.alive:
             continue
         var offset: Vector3 = other.global_position - global_position
         if offset.length() < WAVE_RADIUS:
             offset.y = 0.0
-            other.push(offset.normalized() * 15.0)
-            var dealt: float = other.take_damage(25.0 * power, self)
+            other.push(offset.normalized() * 13.0)
+            var dealt: float = other.take_damage(12.0 * power, self)
             landed_hit(other, dealt, false, other.chest())
+
+
+# Forge céleste : pont, rempart ou pilier de lumière.
+func build(kind: String) -> bool:
+    if not alive or frozen or state != "sol" or _build_wait > 0.0 or energy < Piece.COST:
+        return false
+    var forward := -global_basis.z
+    var turn := Basis(Vector3.UP, atan2(-forward.x, -forward.z))
+    var xf := Transform3D(turn, global_position)
+    var height := Piece.PILLAR
+    match kind:
+        "pont":
+            # La pente suit le regard : monter, à plat ou descendre
+            var slope := 0.0
+            if pitch > 0.16:
+                slope = 0.6
+            elif pitch < -0.62:
+                slope = -0.5
+            xf = Transform3D(turn * Basis(Vector3.RIGHT, slope), global_position + Vector3(0, 0.03, 0))
+        "rempart":
+            var spot := global_position + forward * 2.3
+            var hit := raycast(spot + Vector3(0, 1.4, 0), spot + Vector3(0, -2.6, 0), 1)
+            xf.origin = Vector3(spot.x, hit["position"].y - 0.08 if not hit.is_empty() else global_position.y - 0.1, spot.z)
+        "pilier":
+            # Sous un plafond, le pilier s'arrête plus bas
+            var roof := raycast(global_position + Vector3(0, 0.5, 0), global_position + Vector3(0, Piece.PILLAR + 2.2, 0), 1)
+            if not roof.is_empty():
+                height = roof["position"].y - global_position.y - 2.05
+            if height < 0.8:
+                return false
+            velocity.y = 0.0
+    energy -= Piece.COST
+    _build_wait = 0.28
+    cancel()
+    game.build(self, kind, xf, height)
+    return true
 
 
 func push(force: Vector3) -> void:
@@ -296,8 +462,8 @@ func _animate(delta: float) -> void:
     if far > 45.0 and _skip % (3 if far < 90.0 else 6) != 0:
         return
     model.move = global_basis.inverse() * velocity
-    model.on_floor = is_on_floor()
-    model.pose = state
+    model.on_floor = grounded()
+    model.pose = "sol" if state == "baleine" else state
     model.pitch = pitch
     model.emote = emote
     model.aiming = 1.0 if aiming or _alert > 0.0 else 0.0
@@ -306,6 +472,10 @@ func _animate(delta: float) -> void:
     model.using = use_time / float(Items.HEALS[held["id"]]["time"]) if use_time >= 0.0 else -1.0
     model.update(_skipped)
     _skipped = 0.0
+
+
+func grounded() -> bool:
+    return is_on_floor() or state == "baleine"
 
 
 func _draw_rope() -> void:
@@ -400,7 +570,7 @@ func reload() -> void:
 
 # Déclenche l'objet en main : tir ou soin.
 func trigger(target: Vector3, extra_spread := 0.0) -> void:
-    if not alive or frozen or state in ["chute", "plane"] or fire_wait > 0.0:
+    if not alive or frozen or state in ["chute", "plane", "baleine"] or fire_wait > 0.0:
         return
     if item()["type"] == "arme":
         shoot(target, extra_spread)
@@ -463,16 +633,21 @@ func shoot(target: Vector3, extra_spread: float) -> void:
     spread += extra_spread
     var reach: float = stats["range"]
     var hits := {}
+    var ends := PackedVector3Array()
     var muzzle := model.muzzle()
     for p in stats["pellets"]:
         var dir := (forward + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * spread).normalized()
         var hit := raycast(from, from + dir * reach, 3)
         var end: Vector3 = hit.get("position", from + dir * reach)
         if p % 2 == 0:
+            ends.append(end)
             game.show_tracer(muzzle, end, Items.RARITY[held["rarity"]]["color"])
         if hit.is_empty():
             continue
         var victim: Node3D = hit["collider"]
+        if victim is Piece:
+            hits[victim] = [hits.get(victim, [0.0])[0] + float(stats["damage"]) * 1.6, false, end]
+            continue
         if not victim.has_method("take_damage"):
             if p < 3:
                 game.show_burst(end, Color(0.95, 0.9, 0.75), 4, 2.0)
@@ -490,7 +665,12 @@ func shoot(target: Vector3, extra_spread: float) -> void:
     model.fire()
     play("tir_" + held["id"])
     game.show_flash(muzzle, 1.6 if held["id"] in ["pompe", "sniper"] else 1.0)
+    game.tell({"t": "tir", "i": index, "a": held["id"], "r": held["rarity"], "f": ends})
     for victim: Node3D in hits:
+        if victim is Piece:
+            game.show_burst(hits[victim][2], Color(0.7, 0.97, 1.0), 5, 2.5)
+            game.hurt_piece(victim, hits[victim][0])
+            continue
         var dealt: float = victim.take_damage(hits[victim][0], self)
         game.show_burst(hits[victim][2], Color(0.4, 0.8, 1.0) if victim.shield > 0.0 else Color(1.0, 0.85, 0.4), 6, 3.0)
         landed_hit(victim, dealt, hits[victim][1], hits[victim][2])
@@ -522,18 +702,20 @@ func take_damage(amount: float, from: Node3D) -> float:
     health -= amount - absorbed
     was_hit(from)
     if health <= 0.0:
-        health = 0.0
-        alive = false
-        collision_layer = 0
-        visible = false
-        _rope.visible = false
-        cancel()
-        set_physics_process(false)
-        if from:
-            from.kills += 1
-        game.show_burst(chest(), Color(0.4, 0.95, 1.0), 22, 6.0)
+        vanish()
         died.emit(self, from)
     return amount
+
+
+func vanish() -> void:
+    health = 0.0
+    alive = false
+    collision_layer = 0
+    visible = false
+    _rope.visible = false
+    cancel()
+    set_physics_process(false)
+    game.show_burst(chest(), Color(0.4, 0.95, 1.0), 22, 6.0)
 
 
 func was_hit(_from: Node3D) -> void:

@@ -10,6 +10,7 @@ const Gliders := preload("res://scripts/gliders.gd")
 const Character := preload("res://scripts/character.gd")
 const SkyMaker := preload("res://scripts/sky.gd")
 const Sounds := preload("res://scripts/sounds.gd")
+const Net := preload("res://scripts/reseau.gd")
 
 const TABS := [["jouer", "JOUER"], ["casier", "CASIER"], ["boutique", "BOUTIQUE"], ["defis", "DÉFIS"], ["carriere", "CARRIÈRE"], ["reglages", "RÉGLAGES"]]
 
@@ -32,6 +33,9 @@ var _audio := AudioStreamPlayer.new()
 var _music := AudioStreamPlayer.new()
 var _drag := false
 var _spin := 0.0
+var _entry := ""              # code de salon en cours de saisie
+var _keypad := false
+var _live := false            # le panneau affiche un salon ouvert
 
 
 func _ready() -> void:
@@ -47,7 +51,14 @@ func _ready() -> void:
     _music.volume_db = -13.0
     _music.play()
     _make_ui()
-    _open("jouer")
+    if Net.current:
+        Net.current.back_to_room()
+        _watch_net()
+        _open("ligne")
+    elif Net.last_error != "":
+        _open("ligne")
+    else:
+        _open("jouer")
 
 
 func _exit_tree() -> void:
@@ -165,6 +176,9 @@ func _process(delta: float) -> void:
     if _emote_time <= 0.0:
         _emote = "pose"
     var preview := _tab != "jouer"
+    if _tab == "ligne" and Net.current == null and _live:
+        _live = false
+        _open("ligne")
     if _show_glider and preview:
         hero.pose = "plane"
         hero.emote = ""
@@ -318,7 +332,12 @@ func _make_ui() -> void:
     bar.add_child(purse)
 
 
-func _open(tab: String) -> void:
+func _open(tab: String, animate := true) -> void:
+    if tab == "jouer" and Net.current:
+        tab = "ligne"
+    if tab != "ligne" and Net.current:
+        Net.close()
+    _live = Net.current != null
     _tab = tab
     _show_glider = false
     _menu = null
@@ -339,6 +358,8 @@ func _open(tab: String) -> void:
     hero.glider.open = 0.0
     hero.glider.fold()
     call("_tab_" + tab)
+    if not animate:
+        return
     _content.modulate.a = 0.0
     create_tween().tween_property(_content, "modulate:a", 1.0, 0.2)
 
@@ -387,6 +408,9 @@ func _tab_jouer() -> void:
     var mode := Save.mode()
     var play := Ui.button("JOUER", 50, Ui.YELLOW, _play, Ui.NAVY)
     _anchor(play, 1.0, 1.0, Rect2(-418, -122, 370, 88))
+    var online := Ui.button("JOUER EN LIGNE", 26, Color(0.1, 0.62, 0.85), func() -> void: _click(); _open("ligne"))
+    _anchor(online, 1.0, 1.0, Rect2(-418, -296, 370, 62))
+    _content.add_child(online)
     _content.add_child(play)
     var pulse := play.create_tween().set_loops()
     pulse.tween_property(play, "modulate", Color(1.12, 1.12, 1.05), 0.8)
@@ -406,8 +430,9 @@ func _tab_jouer() -> void:
     _menu = VBoxContainer.new()
     (_menu as VBoxContainer).add_theme_constant_override("separation", 8)
     (_menu as VBoxContainer).alignment = BoxContainer.ALIGNMENT_END
-    _anchor(_menu, 1.0, 1.0, Rect2(-418, -232 - 4 * 98, 370, 4 * 98))
+    _anchor(_menu, 1.0, 1.0, Rect2(-418, -304 - 4 * 98, 370, 4 * 98))
     _menu.visible = false
+    _menu.set_meta("bouton", online)
     _menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _content.add_child(_menu)
     for i in Save.MODES.size():
@@ -468,6 +493,7 @@ func _toggle_menu() -> void:
     if _menu == null:
         return
     var opening := not _menu.visible
+    (_menu.get_meta("bouton") as Control).visible = not opening
     _menu.visible = true
     var tween := create_tween().set_parallel()
     var cards := _menu.get_children()
@@ -506,7 +532,7 @@ func _play() -> void:
     column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     column.alignment = BoxContainer.ALIGNMENT_CENTER
     cover.add_child(column)
-    var tips := ["Le grappin s'accroche aux arbres, aux toits et aux îlots volants.", "Le sommet de la Tour Zénith cache trois coffres.", "Vise la tête : le sniper élimine presque à coup sûr.", "Saute pendant le grappin pour garder ton élan.", "Le Pic Givré domine toute l'île : parfait pour le sniper."]
+    var tips := ["Le grappin s'accroche aux arbres, aux toits et aux îlots volants.", "Le sommet de la Tour Zénith cache trois coffres.", "Près d'un cristal, ton énergie de forge remonte très vite.", "Les colonnes de vent te portent jusqu'en haut des toits et des îlots.", "Saute pendant le grappin pour garder ton élan.", "Le Pic Givré domine toute l'île : parfait pour le sniper."]
     for row: Label in [Ui.label(Save.mode()["name"], 72, Color.WHITE, true), Ui.label("Chargement…", 26, Ui.YELLOW), Ui.label(tips.pick_random(), 20, Color(0.8, 0.92, 1.0))]:
         row.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         column.add_child(row)
@@ -514,6 +540,198 @@ func _play() -> void:
     await get_tree().process_frame
     await RenderingServer.frame_post_draw
     get_tree().change_scene_to_file("res://scenes/Game.tscn")
+
+
+# --- En ligne ---
+
+func _watch_net() -> void:
+    Net.current.changed.connect(func() -> void:
+        if _tab == "ligne" and not _typing():
+            _open("ligne", false))
+
+
+func _typing() -> bool:
+    return get_viewport().gui_get_focus_owner() is LineEdit
+
+
+func _connect_to(action: String, room := "") -> void:
+    _click()
+    Net.open(get_tree(), action, room)
+    if Net.current:
+        _watch_net()
+    _open("ligne")
+
+
+func _tab_ligne() -> void:
+    var net := Net.current
+    if net and net.state != "connexion":
+        _room(net)
+        return
+    var column := _panel("JOUER EN LIGNE")
+    if net:
+        column.add_child(Ui.label(net.text, 26, Ui.YELLOW))
+        column.add_child(Ui.label("Cela prend quelques secondes.", 17, Color(0.72, 0.86, 1.0)))
+        column.add_child(_wide_button("ANNULER", Color(0.55, 0.2, 0.3), func() -> void:
+            _click()
+            Net.close()
+            _open("ligne")))
+        return
+    if Net.last_error != "":
+        column.add_child(_note(Net.last_error, 18, Color(1.0, 0.62, 0.55)))
+    if _keypad:
+        _code_pad(column)
+        return
+    var name_row := HBoxContainer.new()
+    name_row.add_theme_constant_override("separation", 10)
+    column.add_child(name_row)
+    var title := Ui.label("Ton pseudo", 20)
+    name_row.add_child(title)
+    var field := LineEdit.new()
+    field.text = Save.data["nom"]
+    field.max_length = 12
+    field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    field.custom_minimum_size.y = 48
+    field.add_theme_font_override("font", Ui.title_font())
+    field.add_theme_font_size_override("font_size", 23)
+    var frame := Ui.box(Color(0.0, 0.03, 0.14, 0.9), 0.0, 8, Color(Ui.CYAN, 0.5), 2)
+    frame.content_margin_left = 14
+    field.add_theme_stylebox_override("normal", frame)
+    field.text_changed.connect(func(value: String) -> void: Save.data["nom"] = Net.clean(value))
+    field.text_submitted.connect(func(_value: String) -> void: field.release_focus())
+    name_row.add_child(field)
+    var dice := Ui.button("AU HASARD", 17, Color(0.55, 0.25, 0.9), func() -> void:
+        _click()
+        Save.data["nom"] = Save.random_name()
+        field.text = Save.data["nom"])
+    dice.custom_minimum_size = Vector2(130, 48)
+    name_row.add_child(dice)
+    var modes := HBoxContainer.new()
+    modes.add_theme_constant_override("separation", 8)
+    column.add_child(modes)
+    for i in Save.MODES.size():
+        var on := int(Save.data["mode"]) == i
+        var pick := Ui.button(Save.MODES[i]["name"], 17, Ui.YELLOW if on else Color(0.08, 0.26, 0.6), func() -> void:
+            _click()
+            Save.data["mode"] = i
+            _open("ligne", false), Ui.NAVY if on else Color.WHITE)
+        pick.custom_minimum_size.y = 50
+        pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        modes.add_child(pick)
+    var quick := _wide_button("PARTIE RAPIDE", Ui.YELLOW, func() -> void: _connect_to("rapide"), Ui.NAVY)
+    quick.custom_minimum_size.y = 80
+    column.add_child(quick)
+    column.add_child(_wide_button("CRÉER UN SALON POUR MES AMIS", Color(0.1, 0.5, 0.85), func() -> void: _connect_to("creer")))
+    column.add_child(_wide_button("REJOINDRE AVEC UN CODE", Color(0.08, 0.26, 0.6), func() -> void:
+        _click()
+        _keypad = true
+        _entry = ""
+        Net.last_error = ""
+        _open("ligne", false)))
+    column.add_child(_note("Les places vides sont prises par des bots. Les appareils se connectent directement entre eux : ceux qui jouent avec toi peuvent techniquement voir ton adresse IP. Joue avec des gens en qui tu as confiance.", 14, Color(0.7, 0.82, 0.96)))
+
+
+func _note(text: String, size: int, tint: Color) -> Label:
+    var label := Ui.label(text, size, tint)
+    label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    label.custom_minimum_size.x = 200
+    return label
+
+
+func _wide_button(text: String, tint: Color, action: Callable, ink := Color.WHITE) -> Button:
+    var button := Ui.button(text, 23, tint, action, ink, 0.0)
+    button.custom_minimum_size.y = 58
+    return button
+
+
+# Clavier à l'écran : marche partout, même dans un navigateur de téléphone.
+func _code_pad(column: VBoxContainer) -> void:
+    var shown := Ui.label("", 46, Ui.YELLOW, true)
+    shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    var join := _wide_button("REJOINDRE", Ui.YELLOW, func() -> void:
+        if _entry.length() == 5:
+            _keypad = false
+            _connect_to("rejoindre", _entry), Ui.NAVY)
+    var refresh := func() -> void:
+        shown.text = " ".join((_entry + "_____").substr(0, 5).split(""))
+        join.disabled = _entry.length() < 5
+    column.add_child(shown)
+    var grid := GridContainer.new()
+    grid.columns = 8
+    grid.add_theme_constant_override("h_separation", 7)
+    grid.add_theme_constant_override("v_separation", 7)
+    column.add_child(grid)
+    for letter in Net.LETTERS + "<":
+        var key := Ui.button(letter if letter != "<" else "EFF.", 23 if letter != "<" else 16, Color(0.08, 0.26, 0.6), func() -> void:
+            _click()
+            if letter == "<":
+                _entry = _entry.left(-1)
+            elif _entry.length() < 5:
+                _entry += letter
+            refresh.call(), Color.WHITE, 0.0)
+        key.custom_minimum_size = Vector2(60, 56)
+        key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        grid.add_child(key)
+    column.add_child(join)
+    column.add_child(_wide_button("RETOUR", Color(0.3, 0.34, 0.45), func() -> void:
+        _click()
+        _keypad = false
+        _open("ligne", false)))
+    refresh.call()
+
+
+func _room(net: Net) -> void:
+    var column := _panel("SALON PUBLIC" if net.public else "SALON  " + " ".join(net.code.split("")))
+    column.add_child(_note("On attend d'autres joueurs, la partie démarre toute seule." if net.public else "Donne ce code à tes amis : ils touchent JOUER EN LIGNE, puis REJOINDRE AVEC UN CODE.", 17, Color(0.75, 0.9, 1.0)))
+    column.add_child(Ui.label("%s   –   %d / %d joueurs" % [net.mode()["name"], net.players.size(), net.capacity()], 22, Ui.CYAN, true))
+    var list := _scroll(column)
+    for info: Dictionary in net.players:
+        var card := PanelContainer.new()
+        var style := Ui.box(Color(0.06, 0.18, 0.45, 0.85), 0.0, 9, Ui.YELLOW if info["id"] == net.my_id else Color.TRANSPARENT, 2)
+        style.set_content_margin_all(6)
+        card.add_theme_stylebox_override("panel", style)
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 12)
+        card.add_child(row)
+        var face := TextureRect.new()
+        face.texture = load("res://assets/images/skin_%s.png" % (info["skin"] if Skins.LIST.has(info["skin"]) else "nova"))
+        face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        face.custom_minimum_size = Vector2(46, 46)
+        row.add_child(face)
+        var who := Ui.label(Net.clean(str(info["nom"])), 22, Color.WHITE, true)
+        who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(who)
+        row.add_child(Ui.label("HÔTE" if info["id"] == 1 else "", 16, Ui.YELLOW))
+        list.add_child(card)
+    if net.countdown >= 0.0:
+        column.add_child(Ui.label("Départ dans %d s" % ceili(net.countdown), 24, Ui.YELLOW, true))
+    if net.hosting:
+        if not net.public:
+            var rules := HBoxContainer.new()
+            rules.add_theme_constant_override("separation", 8)
+            column.add_child(rules)
+            for i in Save.MODES.size():
+                var on: bool = Save.MODES[i]["id"] == net.mode_id
+                var pick := Ui.button(Save.MODES[i]["name"], 15, Ui.YELLOW if on else Color(0.08, 0.26, 0.6), func() -> void:
+                    _click()
+                    Save.data["mode"] = i
+                    net.set_rules(Save.MODES[i]["id"], net.together), Ui.NAVY if on else Color.WHITE)
+                pick.custom_minimum_size.y = 46
+                pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+                rules.add_child(pick)
+            column.add_child(_wide_button("ÉQUIPES : " + ("ENSEMBLE CONTRE LES BOTS" if net.together else "LES UNS CONTRE LES AUTRES"), Color(0.4, 0.22, 0.8), func() -> void:
+                _click()
+                net.set_rules(net.mode_id, not net.together)))
+        var go := _wide_button("LANCER LA PARTIE", Ui.YELLOW, func() -> void:
+            _click()
+            net.start(), Ui.NAVY)
+        go.custom_minimum_size.y = 72
+        column.add_child(go)
+    else:
+        column.add_child(Ui.label("L'hôte va lancer la partie…", 20, Ui.YELLOW))
+    column.add_child(_wide_button("QUITTER LE SALON", Color(0.55, 0.2, 0.3), func() -> void:
+        _click()
+        Net.close()
+        _open("jouer")))
 
 
 # --- Casier et boutique ---
@@ -780,7 +998,7 @@ func _tab_reglages() -> void:
         row.add_child(button)
     column.add_child(Ui.label("« Fluide » est conseillé sur un petit téléphone.", 15, Color(0.72, 0.86, 1.0)))
     column.add_child(Ui.label("Commandes PC", 22, Ui.CYAN, true))
-    for line: String in ["ZQSD : bouger        Espace : sauter, ouvrir le planeur", "Clic gauche : tirer        Clic droit : viser", "A : grappin        Shift : dash        F : onde de choc", "E : ouvrir, ramasser        R : recharger", "1 à 5 ou molette : changer d'objet"]:
+    for line: String in ["ZQSD : bouger        Espace : sauter, planer ou piquer", "Clic gauche : tirer        Clic droit : viser", "A : grappin        Shift : dash        F : onde de choc", "C : pont        V : rempart        X : pilier de lumière", "E : ouvrir, ramasser        R : recharger        M : carte", "1 à 5 ou molette : changer d'objet"]:
         column.add_child(Ui.label(line, 17))
 
 

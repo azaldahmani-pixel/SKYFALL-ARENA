@@ -1,21 +1,33 @@
 extends Node3D
-# L'île : huit régions, bâtiments visitables, îlots volants et décors.
+# L'île : quatorze régions, bâtiments visitables, îlots volants et décors.
 
 const Kit := preload("res://scripts/kit.gd")
+const Regions := preload("res://scripts/regions.gd")
 
-const RADIUS := 135.0
+const RADIUS := 230.0
+# Côté, en mètres, couvert par l'image de la mini-carte
+const MAP_SIZE := 510.0
 const WATER := -0.9
+const LAVA := 13.0
 const CENTER := Vector2(0, 0)
-const CITY := Vector2(70, -42)
-const FOREST := Vector2(-64, -48)
-const PEAK := Vector2(0, -94)
-const DESERT := Vector2(82, 42)
-const LAKE := Vector2(38, 90)
-const VILLAGE := Vector2(-24, 80)
-const RUINS := Vector2(-92, 24)
+const CITY := Vector2(95, -70)
+const FOREST := Vector2(-95, -75)
+const PEAK := Vector2(0, -170)
+const DESERT := Vector2(150, 45)
+const LAKE := Vector2(60, 160)
+const VILLAGE := Vector2(-45, 120)
+const RUINS := Vector2(-150, 30)
+const ARENA := Vector2(75, 68)
+const PARK := Vector2(108, -152)
+const HARBOR := Vector2(196, -40)
+const STATION := Vector2(-74, 42)
+const SWAMP := Vector2(-138, 112)
+const VOLCANO := Vector2(-108, -152)
 const PLACES := {
     "Tour Zénith": [CENTER, 19.0], "Néo-Cité": [CITY, 34.0], "Bois Brumeux": [FOREST, 36.0], "Pic Givré": [PEAK, 32.0],
     "Désert Rouge": [DESERT, 34.0], "Lac Miroir": [LAKE, 24.0], "Val Fleuri": [VILLAGE, 28.0], "Ruines Antiques": [RUINS, 26.0],
+    "Arène Céleste": [ARENA, 29.0], "Parc Néon": [PARK, 28.0], "Port des Nuages": [HARBOR, 26.0], "Station Solaire": [STATION, 26.0],
+    "Marais Lumineux": [SWAMP, 28.0], "Volcan Ardent": [VOLCANO, 32.0],
 }
 const CELL := 45.0
 const WHITE := Color(0.9, 0.92, 0.95)
@@ -25,6 +37,9 @@ const PINK := Color(1.0, 0.35, 0.75)
 var chests: Array[Transform3D] = []
 var loot_spots: Array[Vector3] = []
 var jump_pads: Array[Vector3] = []
+# Colonnes de vent : [pied, hauteur atteinte]
+var lifts: Array[Dictionary] = []
+var crystals: Array[Vector3] = []
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
@@ -33,6 +48,8 @@ var _kits := {}
 var _props := {}
 var _at := Transform3D.IDENTITY
 var _light := false
+var _trunks: Array[Vector4] = []
+var _homes: Array[Vector3] = []   # x, z et rayon des maisons
 
 
 func build(light := false) -> void:
@@ -51,9 +68,47 @@ func build(light := false) -> void:
     _lake()
     _village()
     _ruins()
+    Regions.arena(self)
+    Regions.park(self)
+    Regions.harbor(self)
+    Regions.station(self)
+    Regions.swamp(self)
+    Regions.volcano(self)
     _islets()
     _roadside()
+    _free_loot()
     _flush()
+    _wind()
+
+
+# Écarte le butin tombé dans un tronc ou un rocher.
+func _free_loot() -> void:
+    for pad in jump_pads:
+        _trunks.append(Vector4(pad.x, pad.y, pad.z, 1.7))
+    for lift in lifts:
+        _trunks.append(Vector4(lift["pos"].x, lift["pos"].y, lift["pos"].z, 1.7))
+    for i in loot_spots.size():
+        var spot := loot_spots[i]
+        if _clear(spot):
+            continue
+        var grounded := absf(spot.y - ground(spot.x, spot.z)) < 0.3
+        for k in 40:
+            var q := Vector2.from_angle(k * 2.4) * (1.2 + k * 0.09)
+            var other := Vector3(spot.x + q.x, spot.y, spot.z + q.y)
+            if grounded:
+                other.y = ground(other.x, other.z)
+                if absf(other.y - spot.y) > q.length() * 0.6:
+                    continue
+            if _clear(other):
+                loot_spots[i] = other
+                break
+
+
+func _clear(spot: Vector3) -> bool:
+    for trunk in _trunks:
+        if absf(spot.y - trunk.y) < 2.5 and Vector2(spot.x - trunk.x, spot.z - trunk.z).length() < trunk.w + 0.7:
+            return false
+    return true
 
 
 # ---------- Relief ----------
@@ -73,26 +128,58 @@ func ground(x: float, z: float) -> float:
     flat *= 1.0 - _near(p, VILLAGE, 25.0, 40.0)
     flat *= 1.0 - _near(p, RUINS, 22.0, 36.0)
     flat *= 1.0 - _near(p, LAKE, 24.0, 38.0)
-    var h := _noise.get_noise_2d(x, z) * 9.0 * flat
+    flat *= 1.0 - _near(p, ARENA, 29.0, 42.0)
+    flat *= 1.0 - _near(p, PARK, 27.0, 40.0)
+    flat *= 1.0 - _near(p, HARBOR, 28.0, 42.0)
+    flat *= 1.0 - _near(p, STATION, 25.0, 38.0) * 0.9
+    flat *= 1.0 - _near(p, SWAMP, 26.0, 40.0) * 0.7
+    var h := _noise.get_noise_2d(x, z) * 11.0 * flat
+    # Cône du volcan, creusé d'un cratère
+    var v := p.distance_to(VOLCANO)
+    if v < 36.0:
+        h = lerpf(h, 0.0, 1.0 - smoothstep(24.0, 36.0, v)) + 19.0 * (1.0 - smoothstep(9.5, 34.0, v)) + _noise.get_noise_2d(x * 3.0, z * 3.0) * 1.6 * smoothstep(10.0, 16.0, v)
+        h -= 7.0 * (1.0 - smoothstep(6.0, 10.5, v))
     var d := p.distance_to(PEAK)
     if d < 36.0:
         var rise := pow(1.0 - d / 36.0, 1.25)
         h += rise * 40.0 + _noise.get_noise_2d(x * 3.0, z * 3.0) * 7.0 * rise
+        # Sentier taillé dans la pente : on monte au sommet à pied
+        var path := _trail(p)
+        h = lerpf(h, minf(27.0, 40.0 * pow(maxf(0.0, 1.0 - path.y / 36.0), 1.25)), 1.0 - smoothstep(3.4, 6.0, path.x))
         h = lerpf(h, 27.0, _near(p, PEAK, 7.0, 11.0))
     if p.distance_to(DESERT) < 40.0:
         h += sin(x * 0.24 + z * 0.1) * 0.7 * _near(p, DESERT, 20.0, 40.0)
     # Le lac et son canal vers le vide
     var out := LAKE.normalized()
-    var along := clampf((p - LAKE).dot(out), 0.0, 60.0)
+    var along := clampf((p - LAKE).dot(out), 0.0, 90.0)
     var canal := p.distance_to(LAKE + out * along)
     h -= 1.0 * _near(p, LAKE, 14.0, 22.0) + (1.2 * (1.0 - smoothstep(3.0, 7.0, canal)) if along > 10.0 else 0.0)
     h -= 1.0 * _near(p, LAKE, 8.0, 17.0)
     return h
 
 
+func is_lava(pos: Vector3) -> bool:
+    return absf(pos.y - LAVA) < 0.7 and Vector2(pos.x, pos.z).distance_to(VOLCANO) < 9.2
+
+
+# Sentier en spirale du Pic Givré : [distance au sentier, rayon du sentier à cet endroit]
+func _trail(p: Vector2) -> Vector2:
+    var offset := p - PEAK
+    var d := offset.length()
+    var best := Vector2(99.0, 36.0)
+    for turn in 3:
+        var t := (fposmod(offset.angle() - PI / 2.0, TAU) + turn * TAU) / (TAU * 1.35)
+        if t > 1.0:
+            break
+        var r := lerpf(37.0, 8.0, t)
+        if absf(d - r) < best.x:
+            best = Vector2(absf(d - r), r)
+    return best
+
+
 func _road(p: Vector2) -> float:
     var best := 99.0
-    for place: Vector2 in [CITY, FOREST, DESERT, LAKE, VILLAGE, RUINS, PEAK * 0.62]:
+    for place: Vector2 in [CITY, FOREST, DESERT, LAKE, VILLAGE, RUINS, PEAK * 0.8, ARENA, PARK, HARBOR, SWAMP, VOLCANO * 0.82]:
         var dir := place.normalized()
         var t := clampf(p.dot(dir), 0.0, place.length())
         var bend := dir.orthogonal() * sin(t * 0.09) * 4.0
@@ -107,38 +194,46 @@ func _tint(p: Vector2, h: float, slope: float) -> Color:
     color = color.lerp(Color(0.55, 0.62, 0.4), _near(p, RUINS, 14.0, 30.0) * 0.8)
     color = color.lerp(Color(0.95, 0.86, 0.62), _near(p, LAKE, 20.0, 27.0))
     color = color.lerp(Color(0.5, 0.79, 0.33), _near(p, VILLAGE, 20.0, 34.0) * 0.7)
+    color = color.lerp(Color(0.42, 0.72, 0.36), _near(p, ARENA, 26.0, 34.0) * 0.8)
+    color = color.lerp(Color(0.42, 0.4, 0.56), _near(p, PARK, 20.0, 30.0) * 0.7)
+    color = color.lerp(Color(0.62, 0.7, 0.58), _near(p, STATION, 18.0, 30.0) * 0.8)
+    color = color.lerp(Color(0.16, 0.36, 0.34), _near(p, SWAMP, 22.0, 36.0))
+    color = color.lerp(Color(0.27, 0.22, 0.26), _near(p, VOLCANO, 27.0, 38.0))
     var road := 1.0 - smoothstep(1.8, 3.0, _road(p))
     color = color.lerp(Color(0.78, 0.66, 0.48), road * 0.85)
     color = color.lerp(Color(0.33, 0.36, 0.43), _near(p, CITY, 32.0, 35.0))
     color = color.lerp(Color(0.62, 0.66, 0.74), _near(p, CENTER, 16.0, 18.0))
     color = color.lerp(Color(0.46, 0.42, 0.46), smoothstep(0.55, 0.85, slope) * (1.0 - _near(p, DESERT, 28.0, 42.0) * 0.85))
     var snow := _near(p, PEAK, 24.0, 34.0) * smoothstep(3.0, 8.0, h)
+    if p.distance_to(PEAK) < 36.0:
+        snow *= 0.25 + 0.75 * smoothstep(1.6, 3.0, _trail(p).x)
+        color = color.lerp(Color(0.7, 0.64, 0.6), 1.0 - smoothstep(1.6, 3.0, _trail(p).x))
     return color.lerp(Color(0.94, 0.97, 1.0), snow * (1.0 - smoothstep(1.3, 2.4, slope)))
 
 
 func _terrain() -> void:
-    var rings := 66
-    var seg := 168
+    var rings := 112
+    var seg := 300
     var v := PackedVector3Array()
-    var n := PackedVector3Array()
-    var c := PackedColorArray()
-    var index := PackedInt32Array()
     for r in rings + 1:
         for s in seg:
             var a := TAU * s / seg
-            var d := edge(a) * r / rings
-            var p := Vector2(cos(a), sin(a)) * d
-            var h := ground(p.x, p.y)
-            var gx := ground(p.x + 0.7, p.y) - ground(p.x - 0.7, p.y)
-            var gz := ground(p.x, p.y + 0.7) - ground(p.x, p.y - 0.7)
-            v.append(Vector3(p.x, h, p.y))
-            n.append(Vector3(-gx, 1.4, -gz).normalized())
-            c.append(_tint(p, h, Vector2(gx, gz).length() / 1.4))
-    for r in rings:
+            var p := Vector2(cos(a), sin(a)) * (edge(a) * r / rings)
+            v.append(Vector3(p.x, ground(p.x, p.y), p.y))
+    var n := PackedVector3Array()
+    var c := PackedColorArray()
+    for r in rings + 1:
         for s in seg:
-            var a := r * seg + s
-            var b := r * seg + (s + 1) % seg
-            index.append_array([a, a + seg, b + seg, a, b + seg, b])
+            var along := v[r * seg + (s + 1) % seg] - v[r * seg + (s + seg - 1) % seg]
+            var out := v[mini(rings, r + 1) * seg + s] - v[maxi(0, r - 1) * seg + s]
+            var normal := along.cross(out).normalized() if r > 0 else Vector3.UP
+            if normal.y < 0.0:
+                normal = -normal
+            n.append(normal)
+            var here := v[r * seg + s]
+            c.append(_tint(Vector2(here.x, here.z), here.y, sqrt(maxf(0.0, 1.0 - normal.y * normal.y)) / maxf(0.2, normal.y)))
+    var index := PackedInt32Array()
+    var faces := PackedVector3Array()
     # Falaise et roche sous l'île
     var first := v.size()
     var levels := [[1.0, 0.0], [0.985, -4.0], [0.93, -11.0], [0.8, -21.0], [0.6, -38.0], [0.36, -58.0], [0.14, -80.0], [0.0, -92.0]]
@@ -159,14 +254,6 @@ func _terrain() -> void:
             var a := first + k * seg + s
             var b := first + k * seg + (s + 1) % seg
             index.append_array([a, a + seg, b + seg, a, b + seg, b])
-    var arrays := []
-    arrays.resize(Mesh.ARRAY_MAX)
-    arrays[Mesh.ARRAY_VERTEX] = v
-    arrays[Mesh.ARRAY_NORMAL] = n
-    arrays[Mesh.ARRAY_COLOR] = c
-    arrays[Mesh.ARRAY_INDEX] = index
-    var mesh := ArrayMesh.new()
-    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
     var mat := StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo = true
     mat.vertex_color_is_srgb = true
@@ -190,15 +277,56 @@ func _terrain() -> void:
     mat.uv1_triplanar = true
     mat.uv1_world_triplanar = true
     mat.uv1_scale = Vector3.ONE * 0.09
-    mesh.surface_set_material(0, mat)
-    var node := MeshInstance3D.new()
-    node.mesh = mesh
-    add_child(node)
+    # Un maillage par secteur : ce qui est derrière la caméra n'est pas dessiné
+    _patch(v, n, c, index, mat)
+    for k in index:
+        faces.append(v[k])
+    var sectors := 12
+    for q in sectors:
+        var part := PackedInt32Array()
+        for r in rings:
+            for s in range(q * seg / sectors, (q + 1) * seg / sectors):
+                var a := r * seg + s
+                var b := r * seg + (s + 1) % seg
+                part.append_array([a, a + seg, b + seg, a, b + seg, b])
+        _patch(v, n, c, part, mat)
+        for k in part:
+            faces.append(v[k])
     var shape := CollisionShape3D.new()
-    var trimesh := mesh.create_trimesh_shape()
+    var trimesh := ConcavePolygonShape3D.new()
+    trimesh.set_faces(faces)
     trimesh.backface_collision = true
     shape.shape = trimesh
     _body.add_child(shape)
+
+
+# Ne garde que les sommets utilisés par ce morceau.
+func _patch(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, index: PackedInt32Array, mat: Material) -> void:
+    var used := {}
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    var pv := PackedVector3Array()
+    var pn := PackedVector3Array()
+    var pc := PackedColorArray()
+    var pi := PackedInt32Array()
+    for k in index:
+        if not used.has(k):
+            used[k] = pv.size()
+            pv.append(v[k])
+            pn.append(n[k])
+            pc.append(c[k])
+        pi.append(used[k])
+    arrays[Mesh.ARRAY_VERTEX] = pv
+    arrays[Mesh.ARRAY_NORMAL] = pn
+    arrays[Mesh.ARRAY_COLOR] = pc
+    arrays[Mesh.ARRAY_INDEX] = pi
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    mesh.surface_set_material(0, mat)
+    var node := MeshInstance3D.new()
+    node.mesh = mesh
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(node)
 
 
 func _water() -> void:
@@ -334,10 +462,17 @@ func house(x: float, z: float, angle: float, w: float, d: float, floors: int, wa
     for corner: Vector2 in [Vector2(-w, -d), Vector2(w, -d), Vector2(-w, d), Vector2(w, d)]:
         var q := corner.rotated(-angle) / 2.0
         base = maxf(base, ground(x + q.x, z + q.y))
+    _homes.append(Vector3(x, z, Vector2(w, d).length() / 2.0 + 0.8))
     place(x, base + 0.15, z, angle)
     var fh := 3.1
     block(Vector3(0, -1.0, 0), Vector3(w + 0.5, 2.0, d + 0.5), Color(0.55, 0.54, 0.56))
-    block(Vector3(0, -0.45, d / 2.0 + 0.8), Vector3(2.4, 0.6, 1.4), Color(0.62, 0.6, 0.6))
+    # Perron : autant de marches qu'il en faut pour rejoindre le terrain
+    for k in 16:
+        var step := Vector3(0, -0.45 - k * 0.3, d / 2.0 + 0.8 + k * 0.62)
+        block(step, Vector3(2.4, 0.6 if k == 0 else 1.2, 1.4), Color(0.62, 0.6, 0.6))
+        var front := _at * (step + Vector3(0, 0, 0.9))
+        if ground(front.x, front.z) > front.y - 0.35:
+            break
     for f in floors:
         var y := f * fh
         var win := [w / 2.0 - 2.9, 1.3, 0.95, 2.2]
@@ -432,6 +567,60 @@ func _chest(local: Vector3, turn := 0.0) -> void:
     chests.append(_at * Transform3D(Basis(Vector3.UP, turn), local))
 
 
+func _cone(center: Vector3, radius: float, height: float) -> void:
+    var points := PackedVector3Array([Vector3(0, height / 2.0, 0)])
+    for k in 12:
+        points.append(Vector3(cos(k * TAU / 12.0) * radius, -height / 2.0, sin(k * TAU / 12.0) * radius))
+    var shape := CollisionShape3D.new()
+    var form := ConvexPolygonShape3D.new()
+    form.points = points
+    shape.shape = form
+    shape.transform = _at * Transform3D(Basis.IDENTITY, center)
+    _body.add_child(shape)
+
+
+# Colonne de vent : porte jusqu'à « top » mètres au-dessus de l'endroit courant.
+func _lift(local: Vector3, top: float) -> void:
+    var foot := _at * local
+    lifts.append({"pos": foot, "top": foot.y + top})
+    var kit := _kit()
+    kit.lathe(local + Vector3(0, -1.0, 0), Vector3.UP, [[0, 1.5], [1.08, 1.75], [1.14, 1.6], [1.14, 0.0]], Color(0.2, 0.24, 0.36), 18, Kit.METAL)
+    kit.lathe(local + Vector3(0, 0.15, 0), Vector3.UP, [[0, 1.5], [0.02, 1.25]], CYAN, 18, Kit.GLOW)
+
+
+func _wind() -> void:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+void fragment() {
+    float lane = fract(UV.x * 7.0 + sin(UV.y * 9.0) * 0.12);
+    float streak = smoothstep(0.35, 0.0, abs(lane - 0.5)) * smoothstep(0.55, 1.0, sin(UV.y * 24.0 + TIME * 7.0 + floor(UV.x * 7.0) * 2.1));
+    ALBEDO = vec3(0.6, 0.95, 1.0);
+    ALPHA = (0.1 + streak * 0.55) * smoothstep(0.0, 0.18, UV.y) * smoothstep(1.0, 0.94, UV.y);
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    for lift in lifts:
+        var height: float = lift["top"] - lift["pos"].y
+        var tube := CylinderMesh.new()
+        tube.top_radius = 1.5
+        tube.bottom_radius = 1.4
+        tube.height = height
+        tube.radial_segments = 14
+        tube.rings = 1
+        tube.cap_top = false
+        tube.cap_bottom = false
+        var node := MeshInstance3D.new()
+        node.mesh = tube
+        node.material_override = mat
+        node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        node.visibility_range_end = 140.0
+        node.position = lift["pos"] + Vector3(0, height / 2.0, 0)
+        add_child(node)
+
+
 func _pad(x: float, y: float, z: float) -> void:
     place(x, y, z)
     jump_pads.append(Vector3(x, y, z))
@@ -473,13 +662,29 @@ func _tower() -> void:
         var a := k * TAU / 3.0 + 0.4
         _chest(Vector3(cos(a) * 4.6, h, sin(a) * 4.6), -a + PI / 2.0)
         _loot(Vector3(cos(a + 1.0) * 5.0, h, sin(a + 1.0) * 5.0))
-    # Passerelle en spirale
-    for i in 27:
-        var a := i * 0.5
-        place(0, 0, 0)
-        _at = Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 6.6, 1.0 + i * 1.18, sin(a) * 6.6))
-        block(Vector3.ZERO, Vector3(3.0, 0.35, 3.4), Color(0.75, 0.8, 0.88), true, 0.06)
-        block(Vector3(1.4, 0.02, 0), Vector3(0.12, 0.38, 3.4), CYAN if i % 2 == 0 else PINK, false, 0.0, Kit.GLOW)
+    # Rampe en spirale : elle s'écarte du fût en haut pour déboucher sur la terrasse
+    var last := 92
+    var points: Array[Vector3] = []
+    for k in last + 1:
+        var t := k / float(last)
+        var a := t * TAU * 3.25
+        var r := 6.5 + 3.3 * smoothstep(0.72, 0.9, t)
+        points.append(Vector3(cos(a) * r, lerpf(0.05, h, minf(1.0, t * 1.02)), sin(a) * r))
+    for k in last:
+        var a := points[k]
+        var b := points[k + 1]
+        _at = Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP), (a + b) / 2.0 - Vector3(0, 0.17, 0))
+        if a.y > h - 3.0:
+            # Les derniers mètres touchent la terrasse : plus aucun vide entre les deux
+            block(Vector3(0.75, 0, 0), Vector3(4.2, 0.35, a.distance_to(b) + 0.6), Color(0.75, 0.8, 0.88), true, 0.0)
+            continue
+        block(Vector3.ZERO, Vector3(2.7, 0.35, a.distance_to(b) + 0.5), Color(0.75, 0.8, 0.88), true, 0.0)
+        block(Vector3(1.28, 0.06, 0), Vector3(0.12, 0.38, a.distance_to(b) + 0.3), CYAN if k % 6 < 3 else PINK, false, 0.0, Kit.GLOW)
+    var top := points[last]
+    _at = Transform3D(Basis(Vector3.UP, -Vector2(top.x, top.z).angle()), Vector3(top.x, h - 0.18, top.z))
+    block(Vector3(-0.6, 0, 0.6), Vector3(5.0, 0.35, 3.6), Color(0.86, 0.89, 0.95), true, 0.05)
+    place(0, 0, 0)
+    _lift(Vector3(cos(2.4) * 11.2, 0.2, sin(2.4) * 11.2), h + 2.5)
     for k in 6:
         var a := k * TAU / 6.0 + 0.3
         var p := Vector2.from_angle(a) * 14.6
@@ -604,6 +809,7 @@ func _skyscraper(x: float, z: float, w: float, h: float, wall: Color, k: int) ->
     kit.ball(Vector3(-w * 0.3, h + 5.1, w * 0.3), Vector3.ONE * 0.2, Color(1, 0.25, 0.3), 8, 6, Kit.GLOW)
     _chest(Vector3(-w * 0.2, h + 0.18, -w * 0.25), 0.0)
     _loot(Vector3(w * 0.25, h + 0.18, w * 0.25))
+    _lift(Vector3(0, 0.1, w / 2.0 + 1.75), h + 2.4)
 
 
 func car(x: float, z: float, angle: float, k: int) -> void:
@@ -660,9 +866,13 @@ func _forest() -> void:
         block(Vector3(-s * 1.7, 11.2, s * 1.7), Vector3(0.25, 2.8, 0.25), wood, false)
     _chest(Vector3(0, 9.93, -1.2))
     _loot(Vector3(0.8, 6.53, 0.6))
+    var foot := _at * Vector3(0, 0, -3.7)
+    var roof := _at.origin.y + 10.55
+    place(foot.x, ground(foot.x, foot.z) + 0.1, foot.z)
+    _lift(Vector3.ZERO, roof - _at.origin.y)
     _pad(x + 6.5, ground(x + 6.5, z + 2.0) + 0.15, z + 2.0)
     for i in 7:
-        var p := _in_disc(FOREST, 30.0)
+        var p := _calm(FOREST, 30.0)
         place(p.x, ground(p.x, p.y), p.y, i)
         if i < 2:
             _chest(Vector3.ZERO)
@@ -671,11 +881,15 @@ func _forest() -> void:
 
 
 func _peak() -> void:
-    for p in _scatter(PEAK, 33.0, 46, 4.2, 13.0):
+    for p in _scatter(PEAK, 33.0, 60, 4.0, 13.0):
+        if _trail(p).x < 4.4:
+            continue
         var h := ground(p.x, p.y)
         prop("sapin_neige" if h > 5.0 else "pin", p.x, h - 0.25, p.y, p.x, _rng.randf_range(0.8, 1.35))
     for i in 26:
         var p := _in_disc(PEAK, 32.0)
+        if _trail(p).x < 5.6:
+            continue
         prop("rocher" if i % 3 else "cristal", p.x, ground(p.x, p.y) - 0.2, p.y, i * 1.3, _rng.randf_range(0.8, 2.2))
     house(PEAK.x, PEAK.y, 0.2, 9.6, 8.4, 2, Color(0.55, 0.36, 0.24), Color(0.5, 0.2, 0.2), Color(0.35, 0.22, 0.15), "neige")
     house(PEAK.x + 22.0, PEAK.y + 15.0, -1.0, 7.8, 7.0, 1, Color(0.62, 0.44, 0.3), Color(0.3, 0.36, 0.5), Color(0.35, 0.22, 0.15), "neige")
@@ -687,7 +901,7 @@ func _peak() -> void:
         var z := PEAK.y + q.y
         _pad(x, ground(x, z) + 0.2, z)
     for i in 5:
-        var p := _in_disc(PEAK, 28.0)
+        var p := _calm(PEAK, 28.0)
         place(p.x, ground(p.x, p.y), p.y)
         _loot(Vector3.ZERO)
 
@@ -712,12 +926,16 @@ func _desert() -> void:
     _mesa(DESERT.x + 20.0, DESERT.y - 14.0, 6.5, 13.0)
     _mesa(DESERT.x - 18.0, DESERT.y + 16.0, 5.0, 10.0)
     _mesa(DESERT.x + 8.0, DESERT.y + 24.0, 7.0, 16.0)
-    for q: Array in [[20.0, -14.0, 12.0], [-18.0, 16.0, 9.0], [8.0, 24.0, 15.0]]:
+    for q: Array in [[20.0, -14.0, 12.0, 6.5], [-18.0, 16.0, 9.0, 5.0], [8.0, 24.0, 15.0, 7.0]]:
         var x: float = DESERT.x + q[0]
         var z: float = DESERT.y + q[1]
         place(x, ground(x, z) + q[2], z)
         _chest(Vector3(1, 0, 0), 0.4)
         _loot(Vector3(-1.6, 0, 1))
+        var side: Vector2 = (Vector2.from_angle(2.2) if q[0] > 0.0 else Vector2.from_angle(-1.0)) * (q[3] * 1.22 + 1.2)
+        var foot := ground(x + side.x, z + side.y)
+        place(x + side.x, foot + 0.1, z + side.y)
+        _lift(Vector3.ZERO, ground(x, z) + q[2] - foot + 3.0)
     # Arche naturelle
     var ax := DESERT.x + 2.0
     var az := DESERT.y - 20.0
@@ -892,7 +1110,7 @@ func _column(pos: Vector3, height: float, color: Color) -> void:
 
 # Îlots volants autour de l'île, accessibles au grappin ou en planeur.
 func _islets() -> void:
-    var list := [[-38.0, 14.0, 17.0, 6.5], [34.0, 22.0, 21.0, 7.0], [-34.0, -14.0, 25.0, 5.5], [42.0, -84.0, 24.0, 6.5], [-62.0, 66.0, 20.0, 6.5], [28.0, -26.0, 27.0, 5.0], [-46.0, -98.0, 19.0, 6.0]]
+    var list := [[-36.0, 16.0, 17.0, 6.5], [30.0, 26.0, 21.0, 7.0], [-40.0, -30.0, 25.0, 5.5], [50.0, -118.0, 24.0, 6.5], [-92.0, 88.0, 20.0, 6.5], [38.0, -34.0, 27.0, 5.0], [-52.0, -128.0, 19.0, 6.0], [118.0, 100.0, 22.0, 7.0], [8.0, 108.0, 18.0, 6.0], [150.0, -96.0, 23.0, 6.5], [-160.0, -60.0, 21.0, 7.0], [112.0, -6.0, 19.0, 6.0]]
     for i in list.size():
         var q: Array = list[i]
         var r: float = q[3]
@@ -908,17 +1126,22 @@ func _islets() -> void:
         _pillar(Vector3(0, -r * 0.55, 0), r * 0.55, r * 0.7)
         kit.ball(Vector3(0, -r * 1.4, 0), Vector3(0.35, 0.8, 0.35), CYAN, 6, 4, Kit.GLOW)
         _chest(Vector3(0, 0.02, 0), 0.5)
-        _loot(Vector3(r * 0.5, 0.02, r * 0.3))
+        loot_spots.append(Vector3(q[0] + r * 0.52, q[2] + 0.02, q[1] + r * 0.38))
+        var a: float = q[1] * 0.7
+        var foot := Vector2(q[0] + cos(a) * (r + 1.7), q[1] + sin(a) * (r + 1.7))
+        var low := ground(foot.x, foot.y)
+        place(foot.x, low + 0.1, foot.y)
+        _lift(Vector3.ZERO, q[2] - low + 2.4)
         prop("cerisier" if i % 2 else "rond", q[0] - r * 0.45, q[2] - 0.1, q[1] + r * 0.3, i, 1.0)
         prop("cristal", q[0] + r * 0.4, q[2], q[1] - r * 0.5, i, 1.1)
-    _pad(-28.0, ground(-28.0, 6.0) + 0.15, 6.0)
-    _pad(26.0, ground(26.0, 16.0) + 0.15, 16.0)
+    for q: Vector2 in [Vector2(-34, 2), Vector2(38, 6), Vector2(20, -100), Vector2(-100, -20), Vector2(130, -10), Vector2(10, 70), Vector2(-120, 70), Vector2(150, 110)]:
+        _pad(q.x, ground(q.x, q.y) + 0.15, q.y)
 
 
 func _roadside() -> void:
-    for i in 170:
+    for i in 520:
         var a := _rng.randf() * TAU
-        var p := Vector2.from_angle(a) * sqrt(_rng.randf_range(0.03, 0.88)) * 130.0
+        var p := Vector2.from_angle(a) * sqrt(_rng.randf_range(0.01, 0.92)) * 224.0
         var free := _road(p) > 4.5
         for key: String in PLACES:
             if p.distance_to(PLACES[key][0]) < PLACES[key][1] + 3.0:
@@ -926,25 +1149,43 @@ func _roadside() -> void:
         for pad in jump_pads:
             if p.distance_to(Vector2(pad.x, pad.z)) < 5.0:
                 free = false
+        for lift in lifts:
+            if p.distance_to(Vector2(lift["pos"].x, lift["pos"].z)) < 4.0:
+                free = false
         if not free:
             continue
         var kind: String = ["rond", "pin", "buisson", "rocher", "cerisier", "rond", "buisson", "fleurs"][i % 8]
         prop(kind, p.x, ground(p.x, p.y) - 0.1, p.y, i, _rng.randf_range(0.8, 1.3))
-        if i % 11 == 0:
+        if i % 13 == 0:
             place(p.x + 2.2, ground(p.x + 2.2, p.y), p.y)
             _loot(Vector3.ZERO)
-    var grass := 350 if _light else 1700
+    var grass := 700 if _light else 3600
     for i in grass:
-        var p := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * 128.0
-        if _road(p) > 3.2 and p.distance_to(CITY) > 37.0 and p.distance_to(DESERT) > 38.0 and p.distance_to(LAKE) > 27.0 and p.length() > 19.0 and p.distance_to(PEAK) > 30.0:
+        var p := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * 224.0
+        if _road(p) > 3.2 and p.distance_to(CITY) > 37.0 and p.distance_to(DESERT) > 38.0 and p.distance_to(LAKE) > 27.0 and p.length() > 19.0 and p.distance_to(PEAK) > 30.0 and p.distance_to(ARENA) > 29.0 and p.distance_to(HARBOR) > 38.0 and p.distance_to(VOLCANO) > 36.0:
             prop("herbe" if i % 9 else "fleurs", p.x, ground(p.x, p.y) - 0.02, p.y, i, _rng.randf_range(0.7, 1.4))
-    for name_place: Vector2 in [CITY, FOREST, DESERT, VILLAGE, RUINS]:
+    for name_place: Vector2 in [CITY, FOREST, DESERT, VILLAGE, RUINS, ARENA, PARK, HARBOR, SWAMP]:
         var p := name_place * 0.5 + name_place.normalized().orthogonal() * 6.0
         prop("lampadaire", p.x, ground(p.x, p.y), p.y, p.angle())
 
 
 func _in_disc(center: Vector2, radius: float) -> Vector2:
     return (center + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * radius).limit_length(RADIUS - 9.0)
+
+
+# Point au hasard sur une pente douce : le butin reste atteignable à pied.
+func _calm(center: Vector2, radius: float) -> Vector2:
+    var p := _in_disc(center, radius)
+    for i in 40:
+        var h := ground(p.x, p.y)
+        var rise := maxf(absf(ground(p.x + 1.5, p.y) - ground(p.x - 1.5, p.y)), absf(ground(p.x, p.y + 1.5) - ground(p.x, p.y - 1.5)))
+        var free := p.distance_to(PEAK) > 36.0 or _trail(p).x < 1.6 or _trail(p).x > 7.5
+        for home in _homes:
+            free = free and p.distance_to(Vector2(home.x, home.y)) > home.z
+        if free and rise < 1.7 and h > -1.5:
+            break
+        p = _in_disc(center, radius)
+    return p
 
 
 func _scatter(center: Vector2, radius: float, count: int, gap: float, hole: float) -> Array[Vector2]:
@@ -970,8 +1211,11 @@ func prop(kind: String, x: float, y: float, z: float, angle := 0.0, size := 1.0)
     if not _props.has(key):
         _props[key] = []
     _props[key].append(Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * size), Vector3(x, y, z)))
-    var trunk: Array = {"pin": [0.3, 5.0], "sapin_neige": [0.3, 5.0], "rond": [0.32, 4.0], "geant": [1.1, 14.0], "cerisier": [0.3, 3.6], "palmier": [0.25, 5.0], "cactus": [0.4, 3.0], "rocher": [0.9, 1.2], "rocher_rouge": [0.9, 1.2], "cristal": [0.6, 2.4], "lampadaire": [0.15, 5.0], "parasol": [0.1, 2.6], "banc": [0.5, 0.5]}.get(kind, [])
+    if kind == "cristal":
+        crystals.append(Vector3(x, y, z))
+    var trunk: Array = {"pin": [0.3, 5.0], "sapin_neige": [0.3, 5.0], "rond": [0.32, 4.0], "geant": [1.1, 14.0], "cerisier": [0.3, 3.6], "palmier": [0.25, 5.0], "cactus": [0.4, 3.0], "rocher": [0.9, 1.2], "rocher_rouge": [0.9, 1.2], "roche_noire": [0.9, 1.2], "cristal": [0.6, 2.4], "lampadaire": [0.15, 5.0], "parasol": [0.1, 2.6], "banc": [0.5, 0.5]}.get(kind, [])
     if trunk.size() > 0:
+        _trunks.append(Vector4(x, y, z, trunk[0] * size))
         place(x, y, z, angle)
         _pillar(Vector3(0, trunk[1] * size / 2.0, 0), trunk[0] * size, trunk[1] * size)
     if kind in ["rond", "geant", "cerisier"]:
@@ -1031,8 +1275,8 @@ func _prop_mesh(kind: String) -> ArrayMesh:
             kit.tube([Vector3(0.2, 1.2, 0), Vector3(1.0, 1.3, 0), Vector3(1.1, 1.8, 0), Vector3(1.1, 2.5, 0), Vector3(1.1, 2.65, 0)], [0.24, 0.24, 0.25, 0.22, 0.08], green.lightened(0.06), 8)
             kit.tube([Vector3(-0.2, 1.7, 0), Vector3(-0.85, 1.8, 0), Vector3(-0.92, 2.2, 0), Vector3(-0.92, 2.7, 0), Vector3(-0.92, 2.85, 0)], [0.2, 0.2, 0.21, 0.18, 0.06], green, 8)
             kit.ball(Vector3(0, 3.25, 0), Vector3(0.18, 0.13, 0.18), Color(1, 0.4, 0.6), 8, 6)
-        "rocher", "rocher_rouge":
-            var c := Color(0.55, 0.55, 0.6) if kind == "rocher" else Color(0.8, 0.42, 0.27)
+        "rocher", "rocher_rouge", "roche_noire":
+            var c := {"rocher": Color(0.55, 0.55, 0.6), "rocher_rouge": Color(0.8, 0.42, 0.27), "roche_noire": Color(0.24, 0.2, 0.26)}[kind] as Color
             kit.loft([[Vector3(0, -0.3, 0), 0.9, 0.75, c.darkened(0.2)], [Vector3(0.05, 0.3, 0), 1.05, 0.85, c], [Vector3(0.1, 0.85, 0.05), 0.8, 0.62, c.lightened(0.08)], [Vector3(0.15, 1.15, 0), 0.4, 0.32, c.lightened(0.16)]], 7)
             kit.loft([[Vector3(0.9, -0.3, 0.5), 0.5, 0.45, c.darkened(0.2)], [Vector3(0.9, 0.25, 0.5), 0.45, 0.4, c], [Vector3(0.92, 0.5, 0.5), 0.2, 0.18, c.lightened(0.1)]], 6)
         "cristal":
@@ -1143,6 +1387,11 @@ func _process(delta: float) -> void:
     var sails := get_node_or_null("Ailes")
     if sails:
         sails.rotate_object_local(Vector3.BACK, delta * 0.5)
+    var wheel := get_node_or_null("Roue")
+    if wheel:
+        wheel.rotate_object_local(Vector3.BACK, delta * 0.16)
+        for cabin: Node3D in wheel.get_children():
+            cabin.rotation.z -= delta * 0.16
 
 
 func place_name(pos: Vector3) -> String:

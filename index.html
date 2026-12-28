@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SKYFALL ARENA</title>
-<meta name="description" content="Battle Royale 3D sur une île volante : saute, déploie ton planeur, accroche ton grappin et reste le dernier. Gratuit, dans le navigateur ou sur Android.">
+<meta name="description" content="Battle Royale 3D en ligne sur une île volante : saute de la baleine céleste, pique vers le sol, forge tes ponts et reste le dernier. Gratuit, dans le navigateur ou sur Android.">
 <meta name="theme-color" content="#0b1d52">
 <meta property="og:title" content="SKYFALL ARENA">
-<meta property="og:description" content="Battle Royale 3D gratuit sur une île volante. Planeurs, grappin, 8 lieux à explorer.">
+<meta property="og:description" content="Battle Royale 3D gratuit, en ligne avec tes amis. Baleine céleste, planeurs, grappin, 14 lieux à explorer.">
 <meta property="og:image" content="https://azaldahmani-pixel.github.io/SKYFALL-ARENA/images/affiche.jpg">
 <link rel="icon" href="jouer/index.icon.png">
 <link rel="preload" href="images/exo2-900i.woff2" as="font" type="font/woff2" crossorigin>
@@ -57,6 +57,8 @@ h1{font-size:clamp(58px,12.5vw,150px);line-height:.86;letter-spacing:-.01em;text
 .modes h3,.modes span{position:relative}
 .modes h3{font-size:clamp(25px,2.8vw,36px)}
 .modes span{font-size:15px;margin-top:6px}
+
+.ligne{background:var(--navy);color:#fff}.ligne .trois{margin-bottom:0}
 
 .casier{background:var(--c,#4b5f80);color:#fff;transition:background .35s;overflow:clip}
 .casier .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px 40px;align-items:center}
@@ -121,16 +123,16 @@ nav a:not(.go){display:none}
 <header>
   <a href="#haut">SKYFALL</a>
   <nav aria-label="Sections">
-    <a href="#modes">Modes</a><a href="#casier">Casier</a><a href="#armes">Armes</a><a href="#carte">Carte</a><a href="#installer">Installer</a><a class="go" href="jouer/">Jouer</a>
+    <a href="#modes">Modes</a><a href="#ligne">En ligne</a><a href="#casier">Casier</a><a href="#armes">Armes</a><a href="#carte">Carte</a><a href="#installer">Installer</a><a class="go" href="jouer/">Jouer</a>
   </nav>
 </header>
 
 <main>
 <section class="hero" id="haut">
-  <video src="images/film.mp4" poster="images/affiche.jpg" autoplay muted loop playsinline aria-label="Extraits du jeu : planeur, grappin et combats"></video>
+  <video src="images/film.mp4" poster="images/affiche.jpg" autoplay muted loop playsinline aria-label="Extraits du jeu : la baleine céleste, le saut en planeur et la forge de lumière"></video>
   <div class="txt">
     <h1>SKYFALL<br>ARENA</h1>
-    <p>Une île dans le ciel, vingt combattants. Déploie ton planeur, accroche ton grappin, reste le dernier.</p>
+    <p>Une baleine de cristal te dépose au-dessus de l'île. Pique, forge tes ponts de lumière, reste le dernier.</p>
     <div class="acts">
       <a class="btn" href="jouer/">JOUER</a>
       <a class="btn alt" href="SKYFALL_ARENA.apk" download>Installer sur Android</a>
@@ -141,12 +143,22 @@ nav a:not(.go){display:none}
 
 <section class="band" id="modes"><div class="in">
   <h2>Choisis ton combat</h2>
-  <p class="lead">Seul contre tous ou en équipe. Dans cette version, coéquipiers et adversaires sont joués par l'ordinateur.</p>
+  <p class="lead">En ligne avec tes amis, ou seul contre l'ordinateur. Les places vides sont prises par des bots.</p>
   <div class="modes">
-    <a href="jouer/" style="background-image:url(images/lobby.webp);background-position:46% 50%;background-size:auto 128%"><h3>Battle Royale</h3><span>20 combattants, un survivant</span></a>
+    <a href="jouer/" style="background-image:url(images/lobby.webp);background-position:14% 30%;background-size:auto 118%"><h3>Battle Royale</h3><span>24 combattants, un survivant</span></a>
     <a href="jouer/" style="background-image:url(images/mode_duo.webp);background-position:78% 50%"><h3>2 V 2</h3><span>Premier à 3 manches</span></a>
     <a href="jouer/" style="background-image:url(images/mode_trio.webp);background-position:66% 50%"><h3>3 V 3</h3><span>Premier à 3 manches</span></a>
     <a href="jouer/" style="background-image:url(images/mode_cinq.webp);background-position:64% 50%"><h3>5 V 5</h3><span>Premier à 3 manches</span></a>
+  </div>
+</div></section>
+
+<section class="band ligne" id="ligne"><div class="in">
+  <h2>Joue avec tes amis</h2>
+  <p class="lead">Sur le lobby, touche <b>Jouer en ligne</b>. Téléphone, iPhone et PC jouent ensemble, jusqu'à 10 joueurs.</p>
+  <div class="trois">
+    <div><h3>Partie rapide</h3><p>Choisis un mode, le jeu te met avec les joueurs qui cherchent en même temps que toi.</p></div>
+    <div><h3>Salon privé</h3><p>Crée un salon, envoie le code à 5 caractères. Même équipe contre les bots, ou les uns contre les autres.</p></div>
+    <div><h3>Bon à savoir</h3><p>Le créateur du salon doit garder le jeu ouvert. Les appareils se parlent en direct : les autres joueurs peuvent voir ton adresse IP, joue avec des gens de confiance.</p></div>
   </div>
 </div></section>
 
@@ -165,7 +177,10 @@ nav a:not(.go){display:none}
   <p class="lead">Fouille les coffres. Plus une arme est rare, plus elle frappe fort.</p>
   <div id="liste"></div>
   <div class="plus">
+    <div><h3>La forge céleste</h3><p>Pont, rempart ou pilier de lumière, posés d'un geste. L'énergie revient seule, et plus vite près des cristaux.</p></div>
+    <div><h3>Planer ou piquer</h3><p>Descends en douceur, ou replie tes ailes et fonce vers le sol. Tu gardes la main sur ta trajectoire.</p></div>
     <div><h3>Le grappin</h3><p>Accroche un arbre, un toit ou un îlot volant à 48 mètres. Deux charges, qui reviennent toutes seules.</p></div>
+    <div><h3>Les colonnes de vent</h3><p>Elles portent n'importe qui jusqu'aux toits, aux mesas et aux îlots, même sans grappin.</p></div>
     <div><h3>Soins et boucliers</h3><p>Le kit rend toute ta vie. Mini et gros boucliers ajoutent jusqu'à 100 points de protection.</p></div>
     <div><h3>Dash et onde de choc</h3><p>Esquive d'un bond, ou repousse tout le monde autour de toi quand ça se resserre.</p></div>
   </div>
@@ -176,21 +191,21 @@ nav a:not(.go){display:none}
   <div>
     <h2>Où tu tombes&nbsp;?</h2>
     <div class="lieux" id="lieux"></div>
-    <p id="lieu">Huit lieux, 56 coffres, et des îlots qui flottent au-dessus. Choisis un nom pour voir l'endroit de près.</p>
+    <p id="lieu">Quatorze lieux, 83 coffres, et des îlots qui flottent au-dessus. Choisis un nom pour voir l'endroit de près.</p>
   </div>
 </div></section>
 
 <section class="band jouer" id="installer"><div class="in">
   <h2>Prêt à sauter&nbsp;?</h2>
   <div class="trois">
-    <div><h3>Android</h3><ol><li>Télécharge l'APK (60&nbsp;Mo).</li><li>Ouvre le fichier et accepte l'installation depuis ton navigateur.</li><li>Tu avais la version 0.1&nbsp;? Installe par-dessus.</li></ol></div>
+    <div><h3>Android</h3><ol><li>Télécharge l'APK (68&nbsp;Mo).</li><li>Ouvre le fichier et accepte l'installation depuis ton navigateur.</li><li>Tu avais une ancienne version&nbsp;? Installe par-dessus.</li></ol></div>
     <div><h3>iPhone</h3><ol><li>Touche Jouer, le jeu s'ouvre dans Safari.</li><li>Tourne ton téléphone à l'horizontale.</li><li>Le premier chargement pèse environ 40&nbsp;Mo&nbsp;: préfère le Wi-Fi.</li></ol></div>
-    <div><h3>PC</h3><ol><li>Touche Jouer, rien à installer.</li><li>ZQSD pour bouger, souris pour viser et tirer.</li><li>A pour le grappin, Espace pour sauter, E pour ouvrir.</li></ol></div>
+    <div><h3>PC</h3><ol><li>Touche Jouer, rien à installer.</li><li>ZQSD pour bouger, souris pour viser et tirer.</li><li>A pour le grappin, Espace pour sauter, E pour ouvrir, C, V et X pour construire.</li></ol></div>
   </div>
   <div class="acts"><a class="btn" href="jouer/">JOUER</a><a class="btn alt" href="SKYFALL_ARENA.apk" download>Télécharger l'APK</a></div>
 </div></section>
 </main>
-<footer><span>SKYFALL ARENA, version 0.2</span><a href="demo.html">Première démo 2D</a><span>Les images et la vidéo viennent du jeu.</span></footer>
+<footer><span>SKYFALL ARENA, version 0.3</span><a href="demo.html">Première démo 2D</a><span>Les images et la vidéo viennent du jeu.</span></footer>
 
 <script>
 {
@@ -210,14 +225,14 @@ for(const b of $("choix").children)b.setAttribute("aria-pressed",b.dataset.i==i)
 $("choix").onclick=e=>{const b=e.target.closest("button");if(b)montre(+b.dataset.i)};
 montre(6);
 
-const armes=[["pompe","Fusil à pompe","Dévastateur de près, inutile de loin.",100,100,"30 m",12,6],["assaut","Fusil d'assaut","Fiable partout, 30 balles par chargeur.",23,23,"110 m",42,30],["sniper","Sniper","Lunette et une seule balle bien placée.",98,98,"260 m",100,4]];
+const armes=[["pompe","Fusil à pompe","Dévastateur de près, inutile de loin.",97,60,"30 m",12,6],["assaut","Fusil d'assaut","Fiable partout, 30 balles par chargeur.",12,"7,5","110 m",42,30],["sniper","Sniper","Lunette, et bien plus de dégâts en pleine tête.",100,62,"260 m",100,4]];
 $("liste").innerHTML=armes.map(a=>`<article class="arme"><img src="images/arme_${a[0]}.webp" alt="${a[1]}" loading="lazy"><div><h3>${a[1]}</h3><p>${a[2]}</p>${[["Dégâts",a[3],a[4]],["Portée",a[6],a[5]],["Chargeur",a[7]/.3,a[7]]].map(s=>`<div class="stat"><span>${s[0]}</span><i style="--v:${s[1]}%"></i><em>${s[2]}</em></div>`).join("")}</div></article>`).join("");
 
-const lieux=[["Tour Zénith",0,0,"Le centre de l'île. Trois coffres au sommet : monte l'escalier en spirale, ou prends le grappin."],["Néo-Cité",70,-42,"Gratte-ciel, néons et combats de toit en toit. Beaucoup de butin, beaucoup de monde."],["Bois Brumeux",-64,-48,"Des arbres géants où s'accrocher. Parfait pour disparaître."],["Pic Givré",0,-94,"Le chalet du sommet domine tout. Emmène un sniper."],["Désert Rouge",82,42,"Mesas, arche de pierre et rues poussiéreuses."],["Lac Miroir",38,90,"Plage, ponton et cascade qui tombe dans le vide."],["Val Fleuri",-24,80,"Un village tranquille avec son moulin. Des maisons à fouiller à chaque pas."],["Ruines Antiques",-92,24,"Colonnes brisées et cachettes, loin de la foule."]];
+const lieux=[["Tour Zénith",0,0,"Le centre de l'île. Trois coffres au sommet : monte la rampe en spirale, ou laisse-toi porter par le vent."],["Néo-Cité",95,-70,"Gratte-ciel, néons et combats de toit en toit. Beaucoup de butin, beaucoup de monde."],["Bois Brumeux",-95,-75,"Des arbres géants où s'accrocher. Parfait pour disparaître."],["Pic Givré",0,-170,"Un sentier grimpe jusqu'au chalet du sommet. Emmène un sniper."],["Désert Rouge",150,45,"Mesas, arche de pierre et rues poussiéreuses."],["Lac Miroir",60,160,"Plage, ponton et cascade qui tombe dans le vide."],["Val Fleuri",-45,120,"Un village tranquille avec son moulin. Des maisons à fouiller à chaque pas."],["Ruines Antiques",-150,30,"Colonnes brisées et cachettes, loin de la foule."],["Arène Céleste",75,68,"Un stade de combat avec ses gradins. On te voit de partout."],["Parc Néon",108,-152,"Grande roue et lumières au bord de l'île."],["Port des Nuages",196,-40,"Des quais au-dessus du vide et des dirigeables amarrés."],["Station Solaire",-74,42,"Panneaux, hangar et une grande antenne à escalader."],["Marais Lumineux",-138,112,"Des champignons géants qui te font rebondir."],["Volcan Ardent",-108,-152,"Un coffre au-dessus du cratère. La lave brûle et te renvoie en l'air."]];
 $("lieux").innerHTML=lieux.map((l,i)=>`<button aria-pressed="false" data-i="${i}">${l[0]}</button>`).join("");
 $("lieux").onclick=e=>{const b=e.target.closest("button");if(!b)return;const l=lieux[b.dataset.i],p=$("plan"),deja=b.getAttribute("aria-pressed")=="true";
 for(const x of $("lieux").children)x.setAttribute("aria-pressed",x==b&&!deja);
-p.style.setProperty("--x",50+l[1]/3+"%");p.style.setProperty("--y",50+l[2]/3+"%");p.style.setProperty("--z",deja?1:2.2);$("lieu").textContent=l[3]};
+p.style.setProperty("--x",50+l[1]/5.1+"%");p.style.setProperty("--y",50+l[2]/5.1+"%");p.style.setProperty("--z",deja?1:3);$("lieu").textContent=l[3]};
 
 if(matchMedia("(prefers-reduced-motion:reduce)").matches)document.querySelector("video").removeAttribute("autoplay");
 }

@@ -6,6 +6,7 @@ const Island := preload("res://scripts/island.gd")
 const SkyMaker := preload("res://scripts/sky.gd")
 const Character := preload("res://scripts/character.gd")
 const Skins := preload("res://scripts/skins.gd")
+const Whale := preload("res://scripts/baleine.gd")
 const Gliders := preload("res://scripts/gliders.gd")
 const Items := preload("res://scripts/items.gd")
 const OUT := "res://assets/images/"
@@ -129,7 +130,7 @@ func _scenes() -> void:
     root.add_child(world)
     root.msaa_3d = Viewport.MSAA_4X
     SkyMaker.setup(world, true)
-    SkyMaker.clouds(world, 185, 430, -80, 30, 40)
+    SkyMaker.clouds(world, 290.0, 430, -80, 30, 40)
     var island := Island.new()
     world.add_child(island)
     island.build()
@@ -138,15 +139,22 @@ func _scenes() -> void:
     camera.far = 1200
     camera.fov = 48
     camera.make_current()
-    camera.look_at_from_position(Vector3(112, 66, 178), Vector3(4, 22, -6))
+    var whale := Whale.new()
+    world.add_child(whale)
+    whale.setup(-0.5, 0.0, null)
+    whale.set_process(false)
+    whale.global_transform = Transform3D(Basis(Vector3.UP, 5.6), Vector3(30, 86, 128))
+    camera.look_at_from_position(Vector3(150, 78, 236), Vector3(2, 24, -10))
     await _shot(root, "lobby.jpg")
     # Vignettes des modes
     var small := Vector2i(960, 540)
     camera.fov = 42
-    camera.look_at_from_position(Vector3(-150, 88, 190), Vector3(18, -4, 0))
+    whale.global_transform = Transform3D(Basis(Vector3.UP, 4.4), Vector3(-52, 88, 100))
+    camera.look_at_from_position(Vector3(-190, 112, 236), Vector3(8, 8, 0))
     await _shot(root, "mode_royale.jpg", small)
+    whale.visible = false
     var casts := {"duo": ["nova", "kael"], "trio": ["volta", "aurora", "kage"], "cinq": ["corail", "vortex", "solaris", "nova", "kage"]}
-    var places := {"duo": [Island.DESERT, 0.9, 27.0], "trio": [Vector2(60, -32), -0.6, 0.0], "cinq": [Island.CENTER, 0.5, 15.5]}
+    var places := {"duo": [Island.ARENA, 0.5, 9.6], "trio": [Vector2(85, -60), -0.6, 0.0], "cinq": [Island.CENTER, 0.5, 15.5]}
     var guns := ["assaut", "pompe", "sniper", "assaut", "pompe"]
     for id: String in casts:
         var bodies := []
@@ -169,9 +177,10 @@ func _scenes() -> void:
         await _shot(root, "mode_%s.jpg" % id, small)
         for body: Character in bodies:
             body.free()
-    # Carte vue du dessus : 300 m de côté
+    # Carte vue du dessus : toute l'île, avec ses noms posés par le jeu
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-    camera.size = 300
+    camera.size = Island.MAP_SIZE
+    camera.near = 240.0   # les nuages passent au-dessus de la coupe
     camera.look_at_from_position(Vector3(0, 300, 0), Vector3.ZERO, Vector3.FORWARD)
     for i in 3:
         await process_frame
@@ -179,6 +188,6 @@ func _scenes() -> void:
     var image := root.get_texture().get_image()
     var side := image.get_height()
     image = image.get_region(Rect2i((image.get_width() - side) / 2, 0, side, side))
-    image.resize(512, 512, Image.INTERPOLATE_LANCZOS)
+    image.resize(1024, 1024, Image.INTERPOLATE_LANCZOS)
     image.convert(Image.FORMAT_RGB8)
     image.save_jpg(OUT + "carte.jpg", 0.9)

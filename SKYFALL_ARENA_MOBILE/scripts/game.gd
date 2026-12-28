@@ -1,5 +1,7 @@
 extends Node3D
-# Une partie : Battle Royale ou manches par équipes.
+# Une partie : Battle Royale ou manches par équipes, seul avec des bots ou en ligne.
+# En ligne, l'hôte décide des bots, du butin, de la zone et de l'ordre des éliminations ;
+# chaque appareil commande son propre joueur et subit lui-même les dégâts qu'il reçoit.
 
 const Kit := preload("res://scripts/kit.gd")
 const Items := preload("res://scripts/items.gd")
@@ -12,12 +14,18 @@ const Hud := preload("res://scripts/hud.gd")
 const Save := preload("res://scripts/save.gd")
 const Skins := preload("res://scripts/skins.gd")
 const Gliders := preload("res://scripts/gliders.gd")
+const Net := preload("res://scripts/reseau.gd")
+const Reflet := preload("res://scripts/reflet.gd")
+const Baleine := preload("res://scripts/baleine.gd")
+const Piece := preload("res://scripts/piece.gd")
+const Coffre := preload("res://scripts/coffre.gd")
 
-const ROYALE_SIZE := 20
+const ROYALE_SIZE := 24
 const ROUNDS := 3
+const MAX_PIECES := 70
 # [attente, durée du rétrécissement, rayon final, dégâts par seconde]
-const ROYALE_ZONE := [[55.0, 35.0, 92.0, 2.0], [35.0, 28.0, 58.0, 4.0], [28.0, 24.0, 32.0, 7.0], [22.0, 20.0, 13.0, 10.0], [15.0, 20.0, 0.0, 15.0]]
-const TEAM_ZONE := [[40.0, 35.0, 12.0, 5.0], [15.0, 15.0, 0.0, 10.0]]
+const ROYALE_ZONE := [[85.0, 50.0, 150.0, 1.0], [45.0, 42.0, 92.0, 2.0], [35.0, 34.0, 50.0, 4.0], [26.0, 26.0, 20.0, 7.0], [16.0, 24.0, 0.0, 10.0]]
+const TEAM_ZONE := [[55.0, 40.0, 13.0, 3.0], [20.0, 18.0, 0.0, 7.0]]
 const NAMES := ["Orion", "Zéphyr", "Blaze", "Kira", "Luna", "Titan", "Écho", "Raven", "Pixel", "Atlas", "Comète", "Shadow", "Neko", "Drako", "Sasha", "Milo", "Yuna", "Rex", "Iris", "Django", "Nox", "Tara", "Loki", "Zola", "Enzo", "Maya"]
 
 var mode := {}
@@ -35,16 +43,21 @@ var score := [0, 0]
 var round_index := 0
 
 var zone_center := Vector2.ZERO
-var zone_radius := 150.0
+var zone_radius := 262.0
 var next_center := Vector2.ZERO
-var next_radius := 92.0
-var zone_wait := 55.0
+var next_radius := 150.0
+var zone_wait := 85.0
 var shrinking := false
 var phase := 0
+var whale: Baleine
+var pieces := {}
+var net: Net                  # null hors ligne
+var host := true              # cet appareil commande les bots et arbitre
+var waiting := false          # en ligne : les autres chargent encore
 
 var _phases := ROYALE_ZONE
 var _from_center := Vector2.ZERO
-var _from_radius := 150.0
+var _from_radius := 262.0
 var _zone_mesh := MeshInstance3D.new()
 var _zone_tick := 0.0
 var _round_over := false
@@ -53,18 +66,34 @@ var _chest_meshes: Array = []
 var _tick := 0
 var _place := ""
 var _burst_mesh := SphereMesh.new()
+var _rng := RandomNumberGenerator.new()
+var _online := false
+var _ready_peers := {}
+var _wait_time := 0.0
+var _loot_id := 0
+var _piece_id := 0
+var _done := false
+var _last_packet := {}
+var _near_crystal := false
+var _hum := AudioStreamPlayer3D.new()
+var _speakers: Array[AudioStreamPlayer3D] = []
+var _voice := 0
 
 
 func _ready() -> void:
     randomize()
     Save.load_data()
-    mode = Save.mode()
+    net = Net.current if Net.current and Net.current.state == "partie" else null
+    _online = net != null
+    host = net == null or net.hosting
+    mode = net.mode() if net else Save.mode()
+    _rng.seed = int(net.launch["graine"]) if net else randi()
     royale = mode["id"] == "royale"
     var high := Save.high()
     get_viewport().scaling_3d_scale = 1.0 if high else 0.75
     get_viewport().mesh_lod_threshold = 1.0 if high else 3.0
     SkyMaker.setup(self, high)
-    SkyMaker.clouds(self, 190.0, 430.0, -80.0, 45.0)
+    SkyMaker.clouds(self, 285.0, 560.0, -80.0, 45.0, 40)
     _ui_audio.max_polyphony = 5
     add_child(_ui_audio)
     _burst_mesh.radius = 0.06
@@ -75,7 +104,20 @@ func _ready() -> void:
     add_child(island)
     island.build(not high)
     _make_zone()
-    _make_chest_meshes()
+    for i in 6:
+        var speaker := AudioStreamPlayer3D.new()
+        speaker.unit_size = 11.0
+        speaker.max_distance = 80.0
+        add_child(speaker)
+        _speakers.append(speaker)
+    _hum.stream = Sounds.loop("coffre_appel")
+    _hum.unit_size = 4.0
+    _hum.max_distance = 17.0
+    add_child(_hum)
+    if royale:
+        whale = Baleine.new()
+        add_child(whale)
+        whale.setup(_rng.randf() * TAU, _rng.randf_range(-55.0, 55.0), Sounds.stream("baleine"))
     _spawn_fighters()
     var layer := CanvasLayer.new()
     add_child(layer)
@@ -84,8 +126,34 @@ func _ready() -> void:
     player.hud = hud
     layer.add_child(hud)
     if royale:
-        _start_royale()
+        _board_whale()
+    if net:
+        net.received.connect(_on_message)
+        net.snapshot.connect(_on_snapshot)
+        net.left.connect(_on_left)
+        waiting = true
+        if not royale:
+            for fighter in fighters:
+                fighter.set_physics_process(false)
+                fighter.global_position = Vector3(0, 36, 0)
+        hud.banner("EN LIGNE", "En attente des autres joueurs…")
+        if not host:
+            net.send({"t": "pret"})
+        net.flush()
     else:
+        _launch()
+
+
+# Tout le monde est prêt : la partie commence.
+func _launch() -> void:
+    waiting = false
+    if host and net:
+        net.send({"t": "go"})
+    if royale:
+        hud.banner("BALEINE CÉLESTE", "Choisis ton endroit, puis saute")
+        if host:
+            _plan_zone()
+    elif host:
         _start_round()
 
 
@@ -95,66 +163,124 @@ func camera_position() -> Vector3:
 
 # ---------- Mise en place ----------
 
+# La liste est tirée avec la même graine partout : tous les appareils ont la même.
 func _spawn_fighters() -> void:
     var names := NAMES.duplicate()
-    names.shuffle()
+    for i in range(names.size() - 1, 0, -1):
+        var k := _rng.randi_range(0, i)
+        var old: String = names[i]
+        names[i] = names[k]
+        names[k] = old
     var skins := Skins.LIST.keys()
     var gliders := Gliders.LIST.keys()
     var size: int = mode["team"]
-    var total := ROYALE_SIZE if royale else size * 2
-    for i in total:
-        var side := i if royale else (0 if i < size else 1)
-        if i == 0:
-            player = Player.new()
-            player.setup(self, "Toi", Save.data["skin"], Save.data["glider"], side)
-            _register(player)
+    var humans: Array = net.launch["liste"] if net else [{"id": 1, "nom": "Toi", "skin": Save.data["skin"], "glider": Save.data["glider"]}]
+    var together: bool = net != null and bool(net.launch["ensemble"])
+    var rows := []
+    var filled := [0, 0]
+    for i in humans.size():
+        var side := i
+        if royale:
+            side = 0 if together else i
+        elif together:
+            side = 0
         else:
-            var bot := Bot.new()
-            bot.setup(self, names[i % names.size()], skins[(i * 3 + randi() % 3) % skins.size()], gliders[randi() % gliders.size()], side)
-            _register(bot)
+            side = i % 2
+        if not royale:
+            filled[side] += 1
+        rows.append([humans[i], side])
+    var total := ROYALE_SIZE if royale else size * 2
+    for i in range(rows.size(), total):
+        var side := i
+        if not royale:
+            side = 0 if filled[0] < size else 1
+            filled[side] += 1
+        rows.append([{"id": 0, "nom": names[i % names.size()], "skin": skins[_rng.randi() % skins.size()], "glider": gliders[_rng.randi() % gliders.size()]}, side])
+    var my_id: int = net.my_id if net else 1
+    for i in rows.size():
+        var info: Dictionary = rows[i][0]
+        var id := int(info["id"])
+        var fighter: Node3D
+        if id == my_id:
+            player = Player.new()
+            fighter = player
+        elif id == 0 and host:
+            fighter = Bot.new()
+        else:
+            fighter = Reflet.new()
+        fighter.index = i
+        fighter.owner_id = id if id > 0 else 1
+        var skin: String = info["skin"] if Skins.LIST.has(info["skin"]) else "nova"
+        var glider: String = info["glider"] if Gliders.LIST.has(info["glider"]) else "delta"
+        fighter.setup(self, str(info["nom"]) if id != my_id or net else "Toi", skin, glider, rows[i][1])
+        fighter.died.connect(_on_died)
+        fighters.append(fighter)
+        add_child(fighter)
 
 
-func _register(fighter: Node3D) -> void:
-    fighter.died.connect(_on_died)
-    fighters.append(fighter)
-    add_child(fighter)
-
-
-func _start_royale() -> void:
+func _board_whale() -> void:
     for xf in island.chests:
         _add_chest(xf)
     for spot in island.loot_spots:
-        _add_loot(spot, _random_item())
-    var start := randf() * TAU
+        _add_loot(spot, _random_item(), _loot_id)
+        _loot_id += 1
+    var turn := whale.rotation.y
     for i in fighters.size():
-        var a := start + float(i) / fighters.size() * TAU
         var fighter := fighters[i]
-        fighter.global_position = Vector3(cos(a) * 92.0, 185.0 + randf() * 14.0, sin(a) * 92.0)
-        fighter.rotation.y = atan2(cos(a), sin(a))
-        fighter.state = "chute"
+        var seat := Vector2((i % 3 - 1) * 2.1, -11.5 + (i / 3) * 3.3)
+        fighter.shield = 50.0
+        fighter.board(seat)
+        fighter.rotation.y = turn
+        fighter.global_position = whale.global_transform * Vector3(seat.x, whale.DECK_Y, seat.y)
         if fighter == player:
-            player.yaw = fighter.rotation.y
-            player.pitch = -0.55
+            player.yaw = turn
+            player.pitch = -0.3
+        elif not fighter.simulated:
+            fighter.put(fighter.global_position, turn)
         else:
             var place: Array = island.PLACES.values().pick_random()
             var spot: Vector2 = place[0] + Vector2.from_angle(randf() * TAU) * randf() * place[1] * 0.8
             fighter.land_at(Vector3(spot.x, 0, spot.y))
-    hud.toast("SAUT : ouvrir le planeur" if hud.touch else "ESPACE : ouvrir le planeur")
-    _plan_zone()
 
 
 func _start_round() -> void:
-    round_index += 1
+    for loot in loots:
+        loot["node"].queue_free()
+    loots.clear()
+    for id: String in pieces.keys():
+        pieces[id].queue_free()
+    pieces.clear()
+    var place: Array = island.PLACES.values().pick_random()
+    var axis := Vector2.from_angle(randf() * TAU)
+    var spots: Array[Vector3] = []
+    var ranks := [0, 0]
+    for fighter in fighters:
+        var side := 1.0 if fighter.team == 0 else -1.0
+        var rank: int = ranks[fighter.team]
+        ranks[fighter.team] += 1
+        spots.append(_free_spot(place[0] + axis * side * 27.0 + axis.orthogonal() * (rank - (int(mode["team"]) - 1) / 2.0) * 3.0))
+    var data := {"t": "manche", "n": round_index + 1, "ou": place[0], "axe": axis, "places": spots, "score": score}
+    tell(data)
+    _apply_round(data)
+    _plan_zone()
+
+
+func _apply_round(data: Dictionary) -> void:
+    waiting = false
+    round_index = int(data["n"])
+    score = data["score"]
     _round_over = false
     _phases = TEAM_ZONE
     for loot in loots:
         loot["node"].queue_free()
     loots.clear()
-    var place: Array = island.PLACES.values().pick_random()
-    zone_center = place[0]
+    for id: String in pieces.keys():
+        pieces[id].queue_free()
+    pieces.clear()
+    zone_center = data["ou"]
     zone_radius = 46.0
     phase = 0
-    var axis := Vector2.from_angle(randf() * TAU)
+    var axis: Vector2 = data["axe"]
     for i in fighters.size():
         var fighter := fighters[i]
         fighter.reset()
@@ -163,8 +289,7 @@ func _start_round() -> void:
         fighter.slot = -1
         fighter.select(0)
         var side := 1.0 if fighter.team == 0 else -1.0
-        var rank := i % int(mode["team"])
-        var spot := _free_spot(zone_center + axis * side * 27.0 + axis.orthogonal() * (rank - (int(mode["team"]) - 1) / 2.0) * 3.0)
+        var spot: Vector3 = data["places"][i]
         fighter.global_position = spot
         fighter.frozen = true
         fighter.rotation.y = atan2(axis.x * side, axis.y * side)
@@ -172,18 +297,19 @@ func _start_round() -> void:
             player.yaw = fighter.rotation.y
             player.pitch = -0.12
             player.focus = player
-        else:
+        elif fighter.simulated:
             fighter.goal = Vector3(zone_center.x, 0, zone_center.y)
-    _plan_zone()
+        else:
+            fighter.put(spot, fighter.rotation.y)
     pause = 3.6
-    hud.banner("MANCHE %d" % round_index, "Équipe bleue %d  –  %d Équipe rouge" % [score[0], score[1]])
+    hud.banner("MANCHE %d" % round_index, "Ton équipe %d  –  %d Adversaires" % [score[player.team], score[1 - player.team]])
 
 
 # Point dégagé au sol le plus proche de l'endroit voulu.
 func _free_spot(p: Vector2) -> Vector3:
     var space := get_world_3d().direct_space_state
     for i in 40:
-        var q := (p + Vector2.from_angle(i * 2.4) * sqrt(i) * 1.6).limit_length(120.0)
+        var q := (p + Vector2.from_angle(i * 2.4) * sqrt(i) * 1.6).limit_length(214.0)
         var y := island.ground(q.x, q.y)
         var query := PhysicsRayQueryParameters3D.create(Vector3(q.x, y + 70.0, q.y), Vector3(q.x, y - 3.0, q.y), 1)
         var hit := space.intersect_ray(query)
@@ -195,20 +321,20 @@ func _free_spot(p: Vector2) -> Vector3:
 # ---------- Butin ----------
 
 func _rarity() -> int:
-    var roll := randf()
+    var roll := _rng.randf()
     return 3 if roll < 0.06 else (2 if roll < 0.22 else (1 if roll < 0.55 else 0))
 
 
 func _random_item() -> Dictionary:
-    var roll := randf()
+    var roll := _rng.randf()
     if roll < 0.62:
-        return Items.weapon(["assaut", "assaut", "pompe", "pompe", "sniper"].pick_random(), _rarity())
+        return Items.weapon(["assaut", "assaut", "pompe", "pompe", "sniper"][_rng.randi() % 5], _rarity())
     if roll < 0.8:
         return Items.heal("mini", 2)
     return Items.heal("gros" if roll < 0.9 else "kit")
 
 
-func _add_loot(pos: Vector3, item: Dictionary) -> void:
+func _add_loot(pos: Vector3, item: Dictionary, id: int, from := Vector3.INF) -> void:
     var node := Node3D.new()
     node.position = pos
     add_child(node)
@@ -229,7 +355,18 @@ func _add_loot(pos: Vector3, item: Dictionary) -> void:
     halo.visibility_range_end = 60.0
     halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     node.add_child(halo)
-    loots.append({"node": node, "spin": spin, "pos": pos, "item": item})
+    loots.append({"id": id, "node": node, "spin": spin, "pos": pos, "item": item, "asked": -9.0})
+    if from != Vector3.INF:
+        # L'objet s'envole du coffre puis retombe en douceur
+        halo.visible = false
+        var peak := Vector3((from.x + pos.x) / 2.0, maxf(from.y, pos.y) + 1.9, (from.z + pos.z) / 2.0)
+        node.position = from
+        node.scale = Vector3.ONE * 0.2
+        var tween := node.create_tween()
+        tween.tween_method(func(t: float) -> void:
+            node.position = from.lerp(peak, t).lerp(peak.lerp(pos, t), t)
+            node.scale = Vector3.ONE * minf(1.0, 0.2 + t * 1.6), 0.0, 1.0, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+        tween.tween_callback(func() -> void: halo.visible = true)
 
 
 var _halos := {}
@@ -242,61 +379,65 @@ func _halo(rarity: int) -> Mesh:
     return _halos[rarity]
 
 
-func _make_chest_meshes() -> void:
-    var gold := Color(1.0, 0.76, 0.2)
-    var blue := Color(0.13, 0.3, 0.62)
-    var base := Kit.new()
-    base.box(Vector3(0, 0.27, 0), Vector3(1.1, 0.5, 0.7), blue, 0.06)
-    for x: float in [-0.42, 0.42]:
-        base.box(Vector3(x, 0.27, 0), Vector3(0.13, 0.54, 0.75), gold, 0.03, Kit.METAL)
-    base.box(Vector3(0, 0.06, 0), Vector3(1.16, 0.12, 0.76), gold, 0.03, Kit.METAL)
-    base.box(Vector3(0, 0.5, 0), Vector3(0.98, 0.04, 0.58), Color(0.6, 0.95, 1.0), 0.0, Kit.GLOW)
-    var lid := Kit.new()
-    var rings := []
-    for x: float in [-0.55, -0.5, 0.5, 0.55]:
-        rings.append([Vector3(x, 0.05, 0.35), 0.24 if absf(x) < 0.52 else 0.2, 0.36 if absf(x) < 0.52 else 0.32, blue, null, 2.8])
-    lid.loft(rings, 16, Vector3.UP, Vector3.BACK)
-    for x: float in [-0.42, 0.42]:
-        lid.loft([[Vector3(x - 0.065, 0.05, 0.35), 0.265, 0.385, gold, null, 2.8], [Vector3(x + 0.065, 0.05, 0.35), 0.265, 0.385, gold, null, 2.8]], 16, Vector3.UP, Vector3.BACK, Kit.METAL)
-    lid.box(Vector3(0, 0.04, 0.72), Vector3(0.24, 0.24, 0.08), gold, 0.03, Kit.METAL)
-    lid.box(Vector3(0, 0.04, 0.765), Vector3(0.1, 0.1, 0.02), Color(0.5, 0.95, 1.0), 0.0, Kit.GLOW)
-    _chest_meshes = [base.commit(), lid.commit()]
-
-
 func _add_chest(xf: Transform3D) -> void:
-    var node := Node3D.new()
+    var node := Coffre.new()
     node.transform = xf
     add_child(node)
-    var base := MeshInstance3D.new()
-    base.mesh = _chest_meshes[0]
-    base.visibility_range_end = 90.0
-    node.add_child(base)
-    var lid := MeshInstance3D.new()
-    lid.mesh = _chest_meshes[1]
-    lid.position = Vector3(0, 0.5, -0.35)
-    lid.visibility_range_end = 90.0
-    node.add_child(lid)
-    chests.append({"node": node, "lid": lid, "pos": xf.origin, "open": false})
+    chests.append({"node": node, "pos": xf.origin, "open": false, "asked": -9.0})
 
 
-func open_chest(chest: Dictionary, fighter: Node3D) -> void:
+# Fait apparaître du butin chez tout le monde (hôte seulement).
+func spawn_loot(list: Array, from := Vector3.INF) -> void:
+    var sent := []
+    for row: Array in list:
+        sent.append([_loot_id, row[0], row[1]])
+        _add_loot(row[0], row[1], _loot_id, from)
+        _loot_id += 1
+    tell({"t": "butin", "l": sent, "de": from})
+
+
+func open_chest(which: int, fighter: Node3D) -> void:
+    var chest := chests[which]
     if chest["open"]:
         return
-    chest["open"] = true
-    var lid: MeshInstance3D = chest["lid"]
-    create_tween().tween_property(lid, "rotation:x", -1.9, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-    fighter.play("coffre")
-    var node: Node3D = chest["node"]
-    show_burst(node.global_position + Vector3(0, 0.8, 0), Color(1.0, 0.85, 0.35), 14, 4.0)
+    if not host:
+        if elapsed - chest["asked"] > 1.0:
+            chest["asked"] = elapsed
+            net.send({"t": "ouvrir", "c": which})
+        return
+    tell({"t": "coffre", "c": which, "i": fighter.index})
+    _opened(which, fighter)
     var items := [Items.weapon(["assaut", "pompe", "sniper"].pick_random(), mini(3, _rarity() + int(randf() < 0.35))), Items.heal(["mini", "gros", "kit"].pick_random()), _random_item()]
+    var node: Node3D = chest["node"]
+    var list := []
     for i in 3:
-        var out := node.global_basis * Vector3((i - 1) * 1.05, 0, 1.35 - absf(i - 1) * 0.2)
+        var out := node.global_basis * Vector3((i - 1) * 1.15, 0, 1.45 - absf(i - 1) * 0.2)
         # Reste devant un mur au lieu de le traverser
         var from := node.global_position + Vector3(0, 0.6, 0)
         var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + out * 1.2, 1))
         if not hit.is_empty():
             out *= 0.45
-        _add_loot(node.global_position + out, items[i])
+        list.append([node.global_position + out, items[i]])
+    # Le butin sort quand le couvercle s'ouvre
+    get_tree().create_timer(Coffre.DELAY).timeout.connect(func() -> void: spawn_loot(list, node.global_position + Vector3(0, 0.9, 0)))
+
+
+func _opened(which: int, fighter: Node3D) -> void:
+    var chest := chests[which]
+    if chest["open"]:
+        return
+    chest["open"] = true
+    chest["node"].open(self)
+    sound_at("coffre", chest["pos"] + Vector3(0, 0.7, 0))
+    if fighter.simulated:
+        fighter.energy = minf(100.0, fighter.energy + 40.0)
+    if fighter == player:
+        _notify(Save.progress("coffres"))
+
+
+func _notify(text: String) -> void:
+    if text != "":
+        hud.toast(text)
 
 
 func useful(fighter: Node3D, item: Dictionary) -> bool:
@@ -315,44 +456,80 @@ func nearest_loot(fighter: Node3D, reach: float) -> Vector3:
     for loot in loots:
         var pos: Vector3 = loot["pos"]
         var gap := pos.distance_to(here)
-        if gap < best and absf(pos.y - here.y) < 2.5 and useful(fighter, loot["item"]) and not is_outside(pos):
+        if gap < best and absf(pos.y - here.y) < 2.5 and useful(fighter, loot["item"]) and not is_outside(pos) and _on_island(pos):
             best = gap
             found = pos
     for chest in chests:
         var pos: Vector3 = chest["pos"]
         var gap := pos.distance_to(here)
-        if not chest["open"] and gap < best and absf(pos.y - here.y) < 2.5 and not is_outside(pos):
+        if not chest["open"] and gap < best and absf(pos.y - here.y) < 2.5 and not is_outside(pos) and _on_island(pos):
             best = gap
             found = pos
     return found
+
+
+func _on_island(pos: Vector3) -> bool:
+    return Vector2(pos.x, pos.z).length() < island.edge(atan2(pos.z, pos.x)) - 9.0
 
 
 # Ramasse ce qui est à portée ; les bots ouvrent aussi les coffres.
 func pick_up(fighter: Node3D) -> void:
     var here := fighter.global_position
     for i in range(loots.size() - 1, -1, -1):
-        var loot := loots[i]
-        if here.distance_squared_to(loot["pos"]) < 3.2 and fighter.collect(loot["item"]):
-            fighter.play("butin")
-            if fighter == player:
-                hud.gained(loot["item"])
-            loot["node"].queue_free()
-            loots.remove_at(i)
+        if here.distance_squared_to(loots[i]["pos"]) < 3.2 and useful(fighter, loots[i]["item"]):
+            _take(fighter, loots[i], false)
     if fighter != player:
-        for chest in chests:
-            if not chest["open"] and here.distance_squared_to(chest["pos"]) < 5.0:
-                open_chest(chest, fighter)
+        for i in chests.size():
+            if not chests[i]["open"] and here.distance_squared_to(chests[i]["pos"]) < 5.0:
+                open_chest(i, fighter)
+
+
+# L'hôte accorde l'objet au premier qui le demande.
+func _take(fighter: Node3D, loot: Dictionary, exchange: bool) -> void:
+    if host:
+        tell({"t": "pris", "l": loot["id"], "i": fighter.index, "s": exchange})
+        _taken(loot["id"], fighter, exchange)
+    elif elapsed - loot["asked"] > 1.0:
+        loot["asked"] = elapsed
+        net.send({"t": "prendre", "l": loot["id"], "s": exchange})
+
+
+func _taken(id: int, fighter: Node3D, exchange: bool) -> void:
+    for i in loots.size():
+        if loots[i]["id"] != id:
+            continue
+        var item: Dictionary = loots[i]["item"]
+        loots[i]["node"].queue_free()
+        loots.remove_at(i)
+        if not fighter.simulated:
+            return
+        if not fighter.collect(item):
+            var left: Dictionary = fighter.swap(item) if exchange else item
+            _drop(fighter.global_position + fighter.global_basis * Vector3(0, 0, -1.2), left)
+            if not exchange:
+                return
+        fighter.play("butin")
+        if fighter == player:
+            hud.gained(item)
+        return
+
+
+func _drop(pos: Vector3, item: Dictionary) -> void:
+    if host:
+        spawn_loot([[pos, item]])
+    else:
+        net.send({"t": "poser", "p": pos, "o": item})
 
 
 # Ce que le bouton d'action ferait maintenant.
 func action_for(fighter: Node3D) -> Dictionary:
     var here := fighter.global_position
-    for chest in chests:
-        if not chest["open"] and here.distance_squared_to(chest["pos"]) < 6.0:
-            return {"text": "OUVRIR LE COFFRE", "chest": chest}
-    for i in loots.size():
-        if here.distance_squared_to(loots[i]["pos"]) < 3.6:
-            return {"text": "PRENDRE : " + Items.item_name(loots[i]["item"]), "loot": i, "color": Items.RARITY[loots[i]["item"]["rarity"]]["color"]}
+    for i in chests.size():
+        if not chests[i]["open"] and here.distance_squared_to(chests[i]["pos"]) < 6.0:
+            return {"text": "OUVRIR LE COFFRE", "chest": i}
+    for loot in loots:
+        if here.distance_squared_to(loot["pos"]) < 3.6:
+            return {"text": "PRENDRE : " + Items.item_name(loot["item"]), "loot": loot, "color": Items.RARITY[loot["item"]["rarity"]]["color"]}
     return {}
 
 
@@ -360,30 +537,59 @@ func interact(fighter: Node3D) -> void:
     var action := action_for(fighter)
     if action.has("chest"):
         open_chest(action["chest"], fighter)
-        var text := Save.progress("coffres")
-        if text != "":
-            hud.toast(text)
     elif action.has("loot"):
-        var loot: Dictionary = loots[action["loot"]]
-        loots.remove_at(action["loot"])
-        loot["node"].queue_free()
-        if not fighter.collect(loot["item"]):
-            _add_loot(fighter.global_position + fighter.global_basis * Vector3(0, 0, -1.2), fighter.swap(loot["item"]))
-        fighter.play("butin")
-        hud.gained(loot["item"])
+        _take(fighter, action["loot"], true)
+
+
+# ---------- Forge céleste ----------
+
+# Énergie rendue par seconde ; les cristaux de l'île rechargent bien plus vite.
+func energy_flow(fighter: Node3D) -> float:
+    if fighter == player and _near_crystal:
+        return 22.0
+    return 3.5
+
+
+func build(fighter: Node3D, kind: String, xf: Transform3D, height: float) -> void:
+    _piece_id += 1
+    var id := "%d:%d" % [net.my_id if net else 1, _piece_id]
+    tell({"t": "forge", "id": id, "k": kind, "x": xf, "h": height, "i": fighter.index})
+    _add_piece(id, kind, xf, height, fighter)
+
+
+func _add_piece(id: String, kind: String, xf: Transform3D, height: float, fighter: Node3D) -> void:
+    if pieces.has(id) or not Piece.KINDS.has(kind):
+        return
+    if pieces.size() >= MAX_PIECES:
+        pieces[pieces.keys()[0]].shatter(false)
+    var piece := Piece.new()
+    piece.setup(self, id, kind, Color(0.25, 0.88, 1.0) if fighter.team == player.team else Color(1.0, 0.5, 0.35), clampf(height, 0.5, Piece.PILLAR))
+    add_child(piece)
+    piece.global_transform = xf
+    pieces[id] = piece
+    sound_at("forge", xf.origin)
+
+
+func hurt_piece(piece: Piece, amount: float) -> void:
+    tell({"t": "brise", "id": piece.id, "n": amount})
+    piece.damage_piece(amount)
+
+
+func forget_piece(piece: Piece) -> void:
+    pieces.erase(piece.id)
 
 
 # ---------- Zone ----------
 
 func random_point(radius: float) -> Vector3:
-    var p := (next_center + Vector2.from_angle(randf() * TAU) * sqrt(randf()) * radius).limit_length(116.0)
+    var p := (next_center + Vector2.from_angle(randf() * TAU) * sqrt(randf()) * radius).limit_length(208.0)
     return Vector3(p.x, island.ground(p.x, p.y), p.y)
 
 
 # Les équipiers suivent un ennemi connu ou le centre de la zone.
 func team_goal(fighter: Node3D) -> Vector3:
     if royale:
-        return random_point(next_radius * 0.8)
+        return random_point(minf(next_radius * 0.8, 110.0))
     for other in fighters:
         if other.alive and other.team != fighter.team and randf() < 0.5:
             return other.global_position
@@ -402,42 +608,53 @@ func alive_count(side := -1) -> int:
     return count
 
 
+# Hôte : choisit le prochain cercle et l'annonce.
 func _plan_zone() -> void:
     var plan: Array = _phases[phase]
-    zone_wait = plan[0]
-    next_radius = plan[2]
-    shrinking = false
+    var radius: float = plan[2]
+    var room := maxf(0.0, minf(zone_radius, 226.0) - radius)
+    var center := zone_center + Vector2.from_angle(randf() * TAU) * randf() * room * (0.75 if royale else 0.3)
+    center = center.limit_length(maxf(25.0, 190.0 - radius * 0.7))
+    _set_zone({"t": "zone", "p": phase, "s": false, "w": plan[0], "c": zone_center, "r": zone_radius, "nc": center, "nr": radius})
+
+
+func _set_zone(data: Dictionary, share := true) -> void:
+    if share:
+        tell(data)
+    phase = clampi(int(data["p"]), 0, _phases.size() - 1)
+    zone_wait = data["w"]
+    zone_center = data["c"]
+    zone_radius = data["r"]
     _from_center = zone_center
     _from_radius = zone_radius
-    var room := maxf(0.0, minf(zone_radius, 132.0) - next_radius)
-    next_center = zone_center + Vector2.from_angle(randf() * TAU) * randf() * room * (0.75 if royale else 0.3)
-    next_center = next_center.limit_length(maxf(20.0, 108.0 - next_radius * 0.6))
+    next_center = data["nc"]
+    next_radius = data["nr"]
+    var closing: bool = data["s"]
+    if closing and not shrinking:
+        hud.toast("La zone rétrécit !")
+        play_ui("zone")
+    shrinking = closing
 
 
 func _update_zone(delta: float) -> void:
-    zone_wait -= delta
+    zone_wait = maxf(0.0, zone_wait - delta)
     if shrinking:
         var t := clampf(1.0 - zone_wait / float(_phases[phase][1]), 0.0, 1.0)
         zone_center = _from_center.lerp(next_center, t)
         zone_radius = lerpf(_from_radius, next_radius, t)
-        if zone_wait <= 0.0:
-            if phase < _phases.size() - 1:
-                phase += 1
-                _plan_zone()
-            else:
-                zone_wait = 0.0
-    elif zone_wait <= 0.0:
-        shrinking = true
-        zone_wait = _phases[phase][1]
-        hud.toast("La zone rétrécit !")
-        play_ui("zone")
+    if host and zone_wait <= 0.0:
+        if not shrinking:
+            _set_zone({"t": "zone", "p": phase, "s": true, "w": _phases[phase][1], "c": zone_center, "r": zone_radius, "nc": next_center, "nr": next_radius})
+        elif phase < _phases.size() - 1:
+            phase += 1
+            _plan_zone()
     _zone_mesh.position = Vector3(zone_center.x, 60, zone_center.y)
     _zone_mesh.scale = Vector3(maxf(zone_radius, 0.05), 1, maxf(zone_radius, 0.05))
     _zone_tick += delta
     if _zone_tick >= 1.0:
         _zone_tick -= 1.0
         for fighter in fighters.duplicate():
-            if fighter.alive and fighter.state != "chute" and is_outside(fighter.global_position):
+            if fighter.alive and fighter.simulated and fighter.state in ["sol", "grappin"] and is_outside(fighter.global_position):
                 fighter.take_damage(_phases[phase][3], null)
 
 
@@ -447,7 +664,7 @@ func _make_zone() -> void:
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
 void fragment() {
-    vec2 p = UV * vec2(90.0, 26.0);
+    vec2 p = UV * vec2(140.0, 26.0);
     float line = smoothstep(0.9, 1.0, abs(sin(p.y * 1.6 + TIME * 0.7))) + smoothstep(0.93, 1.0, abs(sin(p.x * 1.6 + sin(p.y + TIME) * 0.6)));
     ALBEDO = mix(vec3(0.42, 0.16, 1.0), vec3(0.5, 0.75, 1.0), clamp(line, 0.0, 1.0));
     // Discret de loin, bien visible quand on s'en approche
@@ -460,14 +677,14 @@ void fragment() {
     var mesh := CylinderMesh.new()
     mesh.top_radius = 1.0
     mesh.bottom_radius = 1.0
-    mesh.height = 260.0
+    mesh.height = 300.0
     mesh.radial_segments = 72
     mesh.rings = 1
     mesh.cap_top = false
     mesh.cap_bottom = false
     mesh.material = mat
     _zone_mesh.mesh = mesh
-    _zone_mesh.scale = Vector3(150, 1, 150)
+    _zone_mesh.scale = Vector3(262, 1, 262)
     _zone_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(_zone_mesh)
 
@@ -475,16 +692,40 @@ void fragment() {
 # ---------- Déroulement ----------
 
 func _physics_process(delta: float) -> void:
-    elapsed += delta
+    if _online and (Net.current == null or Net.current != net):
+        # Liaison perdue : retour au lobby, qui affiche la raison
+        set_physics_process(false)
+        get_tree().change_scene_to_file("res://scenes/Main.tscn")
+        return
     _tick += 1
     player.update_camera(delta)
+    if net and _tick % 4 == 0:
+        _send_snapshot()
+    if waiting:
+        _wait_time += delta
+        if host and (_ready_peers.size() >= net.players.size() - 1 or _wait_time > 30.0):
+            _launch()
+        return
+    elapsed += delta
+    if whale:
+        whale.advance(whale.travelled + whale.SPEED * delta)
+        if whale.gone():
+            whale.queue_free()
+            whale = null
     if pause > 0.0:
         _countdown(delta)
         return
     if finished:
         return
     if player.alive and _tick % 6 == 0:
-        pick_up(player)
+        if player.state in ["sol", "grappin"]:
+            pick_up(player)
+        _near_crystal = false
+        for crystal in island.crystals:
+            if crystal.distance_squared_to(player.global_position) < 30.0:
+                _near_crystal = true
+                break
+        _place_hum()
         var here := island.place_name(player.global_position)
         if royale and player.state == "sol" and here != _place and here != "":
             hud.place(here)
@@ -497,8 +738,11 @@ func _countdown(delta: float) -> void:
     var before := ceili(pause)
     pause = maxf(0.0, pause - delta)
     if _round_over:
-        if pause <= 0.0:
+        if pause <= 0.0 and host:
             _start_round()
+        elif not host:
+            # L'hôte annonce la manche suivante
+            pause = maxf(pause, 0.01)
         return
     if ceili(pause) != before and pause > 0.0 and pause < 3.0:
         hud.banner(str(ceili(pause)), "")
@@ -517,67 +761,135 @@ func _process(delta: float) -> void:
             loot["spin"].rotation.y += delta * 1.6
 
 
+# Le bourdonnement doux du coffre fermé le plus proche aide à le trouver.
+func _place_hum() -> void:
+    var best := 300.0
+    var found := Vector3.INF
+    for chest in chests:
+        var gap: float = chest["pos"].distance_squared_to(player.global_position)
+        if gap < best and not chest["open"]:
+            best = gap
+            found = chest["pos"]
+    if found == Vector3.INF:
+        _hum.stop()
+        return
+    _hum.global_position = found + Vector3(0, 0.6, 0)
+    if not _hum.playing:
+        _hum.play()
+
+
+# Un combattant commandé ici vient de tomber : l'hôte met tout le monde d'accord sur l'ordre.
 func _on_died(fighter: Node3D, killer: Node3D) -> void:
+    var bag := []
     if royale and fighter.global_position.y > -20.0:
-        var k := 0
         for item: Dictionary in fighter.slots:
             if not item.is_empty() and item["id"] != "pistolet":
-                var spot := fighter.global_position + Vector3(cos(k * 1.6), 0, sin(k * 1.6)) * (0.9 if k > 0 else 0.0)
-                _add_loot(spot, item)
-                k += 1
+                bag.append(item)
+    _report_death({"t": "mort", "v": fighter.index, "k": killer.index if killer else -1, "sac": bag, "p": fighter.global_position})
+
+
+func _report_death(data: Dictionary) -> void:
+    if host:
+        tell(data)
+        _apply_death(data)
+    else:
+        net.send(data)
+
+
+func _apply_death(data: Dictionary) -> void:
+    var fighter := _who(data, "v")
+    var killer := _who(data, "k")
+    if fighter == null or fighter.has_meta("mort_%d" % round_index):
+        return
+    fighter.set_meta("mort_%d" % round_index, true)
+    if not fighter.simulated:
+        fighter.vanish()
+    if killer:
+        killer.kills += 1
+        if killer.simulated:
+            killer.energy = minf(100.0, killer.energy + 30.0)
+    if host:
+        var list := []
+        for item: Dictionary in data["sac"]:
+            var k := list.size()
+            list.append([data["p"] + Vector3(cos(k * 1.6), 0, sin(k * 1.6)) * (0.9 if k > 0 else 0.0), item])
+        if not list.is_empty():
+            spawn_loot(list)
     hud.feed(killer, fighter)
     if killer == player:
         hud.eliminated(fighter.display_name)
         play_ui("elimination")
-        var text := Save.progress("elims")
-        if text != "":
-            hud.toast(text)
+        _notify(Save.progress("elims"))
     if player.focus == fighter:
         # Vue spectateur : un équipier, sinon celui qui t'a éliminé
         player.focus = killer if killer else fighter
         for other in fighters:
-            if not royale and other.alive and other.team == player.team:
+            if other.alive and other.team == player.team:
                 player.focus = other
+        if not player.focus.alive:
+            for other in fighters:
+                if other.alive:
+                    player.focus = other
+                    break
     if royale:
-        _check_royale(fighter)
+        _check_royale()
     else:
         _check_round()
 
 
-func _check_royale(fighter: Node3D) -> void:
-    var left := alive_count()
-    if fighter == player:
-        _finish(false, left + 1)
-    elif left <= 1 and player.alive:
-        _finish(true, 1)
+func teams_left() -> int:
+    var teams := {}
+    for fighter in fighters:
+        if fighter.alive:
+            teams[fighter.team] = true
+    return teams.size()
+
+
+func team_total() -> int:
+    var teams := {}
+    for fighter in fighters:
+        teams[fighter.team] = true
+    return teams.size()
+
+
+func _check_royale() -> void:
+    var left := teams_left()
     if left <= 1:
         finished = true
+    if not _done:
+        if alive_count(player.team) == 0:
+            _done = true
+            _finish(false, left + 1)
+        elif left <= 1:
+            _done = true
+            _finish(true, 1)
+    if finished:
+        hud.game_over()
 
 
 func _check_round() -> void:
     if _round_over:
         return
-    var blue := alive_count(0)
-    var red := alive_count(1)
-    if blue > 0 and red > 0:
+    var counts := [alive_count(0), alive_count(1)]
+    if counts[0] > 0 and counts[1] > 0:
         return
     _round_over = true
-    var won := blue > 0
-    score[0 if won else 1] += 1
-    if score.max() >= ROUNDS:
+    var winner := 0 if counts[0] > 0 else 1
+    var won := winner == player.team
+    score[winner] += 1
+    if score[winner] >= ROUNDS:
         finished = true
         for f in fighters:
             f.frozen = false
-        _finish(score[0] > score[1], 1 if score[0] > score[1] else 2)
+        _finish(won, 1 if won else 2)
+        hud.game_over()
         return
-    hud.banner("MANCHE GAGNÉE !" if won else "MANCHE PERDUE", "%d  –  %d" % score)
+    hud.banner("MANCHE GAGNÉE !" if won else "MANCHE PERDUE", "%d  –  %d" % [score[player.team], score[1 - player.team]])
     play_ui("victoire" if won else "defaite")
     pause = 3.2
 
 
 func _finish(won: bool, place: int) -> void:
-    if won:
-        finished = true
     play_ui("victoire" if won else "defaite")
     var coins: int = 20 + player.kills * 15 + (120 if won else maxi(0, 11 - place) * 4)
     var xp: int = 60 + player.kills * 40 + (250 if won else maxi(0, 20 - place) * 6)
@@ -594,7 +906,144 @@ func _finish(won: bool, place: int) -> void:
     hud.show_end(won, place, coins, xp)
 
 
+# ---------- En ligne ----------
+
+# Prévient les autres appareils (rien à faire hors ligne).
+func tell(data: Dictionary) -> void:
+    if net and Net.current == net:
+        if not host:
+            data["relais"] = true
+        net.send(data)
+
+
+func _who(data: Dictionary, key: String) -> Node3D:
+    var i := int(data.get(key, -1))
+    return fighters[i] if i >= 0 and i < fighters.size() else null
+
+
+func _send_snapshot() -> void:
+    var out := StreamPeerBuffer.new()
+    out.put_u32(_tick)
+    var count := 0
+    for fighter in fighters:
+        if fighter.alive and (fighter.simulated or host and fighter._fresh):
+            Reflet.pack(fighter, out)
+            count += 1
+    if count > 0:
+        net.send_fast(out.data_array)
+
+
+func _on_snapshot(from: int, bytes: PackedByteArray) -> void:
+    var data := StreamPeerBuffer.new()
+    data.data_array = bytes
+    if bytes.size() < 4:
+        return
+    var stamp := data.get_u32()
+    if stamp <= int(_last_packet.get(from, -1)):
+        return
+    _last_packet[from] = stamp
+    while data.get_available_bytes() >= Reflet.SIZE:
+        var i := data.get_u8()
+        var fighter: Node3D = fighters[i] if i < fighters.size() else null
+        if fighter == null or fighter.simulated or not fighter.alive or host and fighter.owner_id != from:
+            data.seek(data.get_position() + Reflet.SIZE - 1)
+            continue
+        fighter.unpack(data)
+
+
+func _on_left(peer: int) -> void:
+    for fighter in fighters:
+        if fighter.owner_id == peer and fighter.alive and not fighter.simulated:
+            hud.toast("%s a quitté la partie" % fighter.display_name)
+            _report_death({"t": "mort", "v": fighter.index, "k": -1, "sac": [], "p": fighter.global_position})
+
+
+func _on_message(from: int, data: Dictionary) -> void:
+    match str(data.get("t", "")):
+        "pret":
+            _ready_peers[from] = true
+            if host and not waiting:
+                net.send({"t": "go"}, from)
+        "go":
+            if waiting:
+                _launch()
+        "manche":
+            if not host:
+                _apply_round(data)
+        "zone":
+            if not host:
+                _set_zone(data, false)
+        "tir":
+            var shooter := _who(data, "i")
+            if shooter and not shooter.simulated and Items.WEAPONS.has(data["a"]):
+                shooter.echo_shot(data["a"], clampi(int(data["r"]), 0, 3), data["f"])
+        "touche":
+            var victim := _who(data, "v")
+            if victim and victim.simulated:
+                victim.take_damage(clampf(float(data["n"]), 0.0, 200.0), _who(data, "d"))
+        "pousse":
+            var pushed := _who(data, "v")
+            if pushed and pushed.simulated:
+                pushed.push((data["f"] as Vector3).limit_length(20.0))
+        "onde":
+            var source := _who(data, "i")
+            if source:
+                source.play("onde")
+                show_wave(source.global_position, source.WAVE_RADIUS)
+        "mort":
+            if not host:
+                _apply_death(data)
+            elif _who(data, "v") and _who(data, "v").owner_id == from:
+                _report_death(data)
+        "ouvrir":
+            if host and int(data["c"]) < chests.size() and _owned_by(from):
+                open_chest(int(data["c"]), _owned_by(from))
+        "coffre":
+            if not host and _who(data, "i"):
+                _opened(int(data["c"]), _who(data, "i"))
+        "butin":
+            if not host:
+                for row: Array in data["l"]:
+                    _add_loot(row[1], row[2], row[0], data["de"])
+        "prendre":
+            if host and _owned_by(from):
+                for loot in loots:
+                    if loot["id"] == data["l"]:
+                        _take(_owned_by(from), loot, data["s"])
+                        break
+        "pris":
+            if not host and _who(data, "i"):
+                _taken(int(data["l"]), _who(data, "i"), data["s"])
+        "poser":
+            if host:
+                spawn_loot([[data["p"], data["o"]]])
+        "forge":
+            var maker := _who(data, "i")
+            if maker:
+                _add_piece(str(data["id"]), str(data["k"]), data["x"], float(data["h"]), maker)
+        "brise":
+            if pieces.has(data["id"]):
+                pieces[data["id"]].damage_piece(float(data["n"]))
+
+
+func _owned_by(peer: int) -> Node3D:
+    for fighter in fighters:
+        if fighter.owner_id == peer and not (fighter is Bot):
+            return fighter
+    return null
+
+
 # ---------- Effets ----------
+
+func sound_at(id: String, at: Vector3) -> void:
+    if at.distance_to(camera_position()) > 90.0:
+        return
+    _voice = (_voice + 1) % _speakers.size()
+    var speaker := _speakers[_voice]
+    speaker.global_position = at
+    speaker.stream = Sounds.stream(id)
+    speaker.play()
+
 
 func play_ui(id: String) -> void:
     _ui_audio.stream = Sounds.stream(id)

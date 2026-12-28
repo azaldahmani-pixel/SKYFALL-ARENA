@@ -12,14 +12,19 @@ var _steer := 0.0
 var _stuck := 0.0
 var _skill := randf_range(0.75, 1.3)
 var _burst := 0.0
+var _leap := 0.0
 
 
 func _ready() -> void:
-    power = 0.72
+    power = 0.55
 
 
+# Choisit où atterrir et quand quitter la baleine.
 func land_at(point: Vector3) -> void:
     goal = point
+    var dir: Vector3 = game.whale.direction()
+    var along: float = point.dot(dir) + game.whale.HALF
+    _leap = clampf(along - randf_range(5.0, 45.0), 80.0, game.whale.LAST_CALL - 5.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -36,6 +41,16 @@ func _physics_process(delta: float) -> void:
     to_goal.y = 0.0
     var direction := to_goal.normalized() if to_goal.length() > 1.2 else Vector3.ZERO
     var jump := false
+    if state == "baleine":
+        jump = game.whale.travelled > _leap
+        direction = Vector3.ZERO
+        if jump:
+            _seat.x = signf((game.whale.global_basis.inverse() * to_goal).x + 0.01) * 4.0
+    elif state == "chute" and to_goal.length() > altitude * 0.32 + 8.0 and altitude < 230.0:
+        # Trop loin pour un piqué : on plane jusqu'au point choisi
+        jump = velocity.y < -12.0
+    elif state == "plane" and altitude > OPENING + 14.0 and to_goal.length() < altitude * 0.16:
+        jump = true
     var outside: bool = game.is_outside(global_position)
     aiming = false
     if target and is_instance_valid(target) and target.alive and state in ["sol", "grappin"]:
@@ -62,7 +77,7 @@ func _physics_process(delta: float) -> void:
             _stuck = maxf(0.0, _stuck - delta)
         # Ne jamais tomber de l'île
         var flat := Vector3(global_position.x, 0, global_position.z)
-        if flat.length() > 122.0:
+        if flat.length() > game.island.edge(atan2(flat.z, flat.x)) - 9.0:
             direction = -flat.normalized()
     move(delta, direction, jump)
 
@@ -103,15 +118,15 @@ func _fight(delta: float, direction: Vector3, outside: bool) -> Vector3:
 
 
 func _decide() -> void:
-    if state in ["chute", "plane"] or frozen:
+    if state in ["chute", "plane", "baleine"] or frozen:
         return
     if randf() < 0.3:
         _strafe = -_strafe
     # Juste après l'atterrissage, on cherche d'abord une arme
-    var best: float = 14.0 if game.royale and game.elapsed < 55.0 else VIEW
+    var best: float = 14.0 if game.royale and game.elapsed < 80.0 else VIEW
     var found: Node3D = null
     for other in game.fighters:
-        if not hostile(other) or not other.alive or other.state in ["chute", "plane"]:
+        if not hostile(other) or not other.alive or other.state in ["chute", "plane", "baleine"]:
             continue
         var gap := global_position.distance_to(other.global_position)
         if gap < best and can_see(other):
@@ -190,6 +205,12 @@ func _heal() -> void:
 
 
 func was_hit(from: Node3D) -> void:
+    # Parfois, un rempart ou un pilier pour se protéger
+    if from and hostile(from) and is_on_floor() and randf() < 0.07 * (2.0 - _skill):
+        var away := from.global_position - global_position
+        if away.length() > 5.0:
+            rotation.y = atan2(-away.x, -away.z)
+            build("rempart" if randf() < 0.8 else "pilier")
     if from and target == null and hostile(from):
         use_time = -1.0
         target = from
