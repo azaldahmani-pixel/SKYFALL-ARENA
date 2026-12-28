@@ -1,209 +1,226 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#050817">
-<title>SKYFALL ARENA — Enter the Arena</title>
-
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SKYFALL ARENA</title>
+<meta name="description" content="Battle Royale 3D sur une île volante : saute, déploie ton planeur, accroche ton grappin et reste le dernier. Gratuit, dans le navigateur ou sur Android.">
+<meta name="theme-color" content="#0b1d52">
+<meta property="og:title" content="SKYFALL ARENA">
+<meta property="og:description" content="Battle Royale 3D gratuit sur une île volante. Planeurs, grappin, 8 lieux à explorer.">
+<meta property="og:image" content="https://azaldahmani-pixel.github.io/SKYFALL-ARENA/images/affiche.jpg">
+<link rel="icon" href="jouer/index.icon.png">
+<link rel="preload" href="images/exo2-900i.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+@font-face{font-family:Exo;src:url(images/exo2-900i.woff2) format("woff2");font-weight:900;font-style:italic;font-display:swap}
+@font-face{font-family:Exo;src:url(images/exo2-700.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{--sky:#5cc3f5;--navy:#0b1d52;--blue:#1c4fc4;--sun:#ffdc2b;--cyan:#59e6ff;color-scheme:light}
+*{box-sizing:border-box;margin:0;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{background:var(--sky);color:var(--navy);font:700 17px/1.5 Exo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.btn,nav a{font-weight:900;font-style:italic;line-height:1.02}
+h2{font-size:clamp(34px,5.4vw,60px);text-transform:uppercase}
+img{max-width:100%;display:block}
+a{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.band{padding:clamp(52px,8vw,104px) max(5vw,18px)}
+.in{max-width:1240px;margin:auto}
+.lead{max-width:56ch;margin-top:12px;font-size:18px}
 
-body {
-  min-height: 100vh;
-  overflow: hidden;
-  font-family: Arial, Helvetica, sans-serif;
-  color: white;
-  background:
-    radial-gradient(ellipse at 50% 45%, #14265b 0%, #080d25 38%, #02030b 78%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
+header{position:fixed;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:8px;padding:10px max(3vw,14px);background:linear-gradient(#0b1d52e6,#0b1d5200);color:#fff}
+header>a{font:italic 900 24px/1 Exo,sans-serif;text-decoration:none;margin-right:auto;padding:12px 0}
+nav{display:flex;gap:6px}
+nav a{display:grid;place-items:center;min-height:44px;padding:0 18px;text-decoration:none;font-size:16px;background:#143a96d9;transform:skewX(-9deg);border-radius:6px;transition:background .15s}
+nav a:hover{background:var(--blue)}
+nav a.go{background:var(--sun);color:var(--navy)}
 
-.stars {
-  position: fixed;
-  inset: 0;
-  background-image:
-    radial-gradient(white 1px, transparent 1px),
-    radial-gradient(#55dfff 1px, transparent 1px);
-  background-size: 90px 90px, 140px 140px;
-  background-position: 0 0, 40px 60px;
-  opacity: .35;
-  animation: stars 30s linear infinite;
-}
+.btn{display:inline-grid;place-items:center;min-height:66px;padding:10px 40px;font-size:27px;text-decoration:none;background:var(--sun);color:var(--navy);transform:skewX(-9deg);border-radius:9px;box-shadow:0 6px 0 #c98f00;transition:transform .15s,box-shadow .15s;text-align:center}
+.btn:hover{transform:skewX(-9deg) translateY(-3px);box-shadow:0 9px 0 #c98f00}
+.btn:active{transform:skewX(-9deg) translateY(5px);box-shadow:0 1px 0 #c98f00}
+.btn.alt{background:#fff;box-shadow:0 6px 0 #9fc4e8;font-size:20px}
+.btn.alt:hover{box-shadow:0 9px 0 #9fc4e8}
 
-@keyframes stars {
-  to { transform: translateY(90px); }
-}
+.hero{position:relative;min-height:min(100svh,900px);display:flex;align-items:flex-end;color:#fff;overflow:clip;background:var(--navy) url(images/affiche.jpg) center/cover}
+.hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(75deg,#0b1d52e0 8%,#0b1d5266 40%,#0b1d5200 62%),linear-gradient(0deg,var(--sky),#5cc3f500 13%)}
+.hero .txt{position:relative;z-index:1;padding:110px max(5vw,18px) clamp(80px,13vh,130px);width:100%;max-width:1360px;margin:auto}
+h1{font-size:clamp(58px,12.5vw,150px);line-height:.86;letter-spacing:-.01em;text-shadow:0 5px 0 #0b1d52}
+.hero p{font-size:clamp(18px,2.1vw,23px);max-width:34ch;margin:20px 0 28px;line-height:1.35}
+.acts{display:flex;flex-wrap:wrap;gap:20px;padding-left:6px}
+.hero small{display:block;margin-top:24px;font-size:15px;opacity:.95}
 
-.content {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  padding: 25px;
-}
+.modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:34px}
+.modes a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;aspect-ratio:3/4;padding:20px;border-radius:12px;overflow:hidden;color:#fff;text-decoration:none;background:var(--navy) center/cover;transition:transform .2s}
+.modes a:hover{transform:translateY(-8px)}
+.modes a::before{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(#0b1d5200,#0b1d52f2)}
+.modes h3,.modes span{position:relative}
+.modes h3{font-size:clamp(25px,2.8vw,36px)}
+.modes span{font-size:15px;margin-top:6px}
 
-.portal {
-  width: min(65vw, 310px);
-  aspect-ratio: 1;
-  margin: 0 auto 35px;
-  border-radius: 50%;
-  position: relative;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle, #07152d 35%, transparent 36%);
-  filter: drop-shadow(0 0 25px #00d9ff);
-  animation: float 4s ease-in-out infinite;
-}
+.casier{background:var(--c,#4b5f80);color:#fff;transition:background .35s;overflow:clip}
+.casier .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px 40px;align-items:center}
+.scene{position:relative;height:clamp(420px,56vw,660px);display:grid;place-items:end center}
+.scene::before{content:"";position:absolute;width:min(94%,520px);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%) rotate(8deg);background:#ffffff24;border-radius:22% 30%}
+.scene img{position:absolute;inset:0;height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 14px 0 #0000002b)}
+.scene.pop img{animation:pop .4s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:translateY(26px) scale(.93);opacity:.2}}
+.fiche h3{font-size:clamp(44px,6.4vw,82px);text-transform:uppercase;margin-top:26px}
+.fiche b{display:inline-block;margin-top:10px;background:#fff;color:var(--navy);padding:4px 14px;border-radius:5px;transform:skewX(-9deg);font-size:15px}
+.fiche p{font-size:19px;margin:14px 0 24px;min-height:3em;max-width:36ch}
+.choix{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+.choix button{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#ffffff30;border:3px solid transparent;padding:0;transition:transform .15s}
+.choix button:hover{transform:translateY(-4px)}
+.choix button[aria-pressed=true]{border-color:var(--sun);background:#ffffff55}
+.choix img{position:absolute;inset:-4% -45% auto;width:190%;max-width:none}
+.choix .pl{inset:0;width:100%;height:100%;object-fit:contain;padding:5px}
 
-.portal::before,
-.portal::after {
-  content: "";
-  position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  border: 5px solid #00d9ff;
-  box-shadow: 0 0 20px #00d9ff, inset 0 0 20px #00d9ff;
-  animation: spin 8s linear infinite;
-}
+.armes{background:#fff}
+.arme{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px 50px;align-items:center;padding:30px 0;border-top:3px solid #d5e8f7}
+.arme:first-of-type{margin-top:26px}
+.arme img{max-height:190px;margin:auto;transition:transform .3s}
+.arme:hover img{transform:rotate(-3deg) scale(1.04)}
+.arme h3{font-size:clamp(27px,3.4vw,42px)}
+.arme p{margin:6px 0 14px}
+.stat{display:grid;grid-template-columns:92px 1fr 62px;gap:12px;align-items:center;font-size:15px;margin-top:7px}
+.stat i{height:12px;background:#d5e8f7;border-radius:3px;transform:skewX(-20deg);overflow:hidden}
+.stat i::before{content:"";display:block;height:100%;width:var(--v);background:var(--blue)}
+.stat em{font-style:normal;text-align:right}
+.plus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px;margin-top:20px;padding-top:36px;border-top:3px solid #d5e8f7}
+.plus h3{font-size:25px;margin-bottom:8px}
 
-.portal::after {
-  inset: 20%;
-  border-color: #a44cff;
-  box-shadow: 0 0 25px #a44cff, inset 0 0 20px #a44cff;
-  animation-direction: reverse;
-  animation-duration: 5s;
-}
+.carte{background:#9bd9f3}
+.carte .in{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:26px 56px;align-items:center}
+.plan{position:relative;border-radius:18px;overflow:hidden}
+.plan img{width:100%;height:auto;transition:transform .7s cubic-bezier(.3,.8,.3,1);transform-origin:var(--x,50%) var(--y,50%);transform:scale(var(--z,1))}
+.lieux{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.lieux button{min-height:44px;padding:0 17px;background:#fff;border-radius:6px;transform:skewX(-9deg);transition:background .15s}
+.lieux button[aria-pressed=true]{background:var(--navy);color:#fff}
+#lieu{margin-top:22px;font-size:19px;min-height:5em;max-width:42ch}
 
-.portal-core {
-  width: 35%;
-  height: 35%;
-  border-radius: 50%;
-  background: radial-gradient(circle, white 0%, #00d9ff 25%, #542cff 65%, transparent 75%);
-  box-shadow: 0 0 45px #00d9ff;
-  animation: pulse 2s ease-in-out infinite alternate;
-}
+.jouer{background:var(--navy) url(images/lobby.webp) center 62%/cover;color:#fff;position:relative}
+.jouer::before{content:"";position:absolute;inset:0;background:#0b1d52c7}
+.jouer .in{position:relative}
+.trois{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px;margin:34px 0 44px}
+.trois h3{font-size:28px;margin-bottom:10px;color:var(--sun)}
+.trois ol{padding-left:1.2em}.trois li{margin-top:6px}
+footer{background:var(--navy);color:#c9dcff;padding:26px max(5vw,18px);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 30px}
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
+@media(max-width:860px){
+nav a:not(.go){display:none}
+.modes{grid-template-columns:repeat(2,minmax(0,1fr))}.modes a{aspect-ratio:4/5;padding:14px}
+.casier .in,.carte .in,.arme,.plus,.trois{grid-template-columns:minmax(0,1fr)}
+.scene{height:min(104vw,480px)}.fiche{order:0}
+.hero::after{background:linear-gradient(0deg,var(--sky),#0b1d52d9 12%,#0b1d5200 85%)}
+.btn{padding:10px 32px}
 }
-
-@keyframes pulse {
-  to { transform: scale(1.25); }
-}
-
-@keyframes float {
-  50% { transform: translateY(-12px); }
-}
-
-h1 {
-  font-size: clamp(35px, 9vw, 72px);
-  letter-spacing: 5px;
-  font-weight: 900;
-  text-shadow: 0 0 18px #00cfff;
-}
-
-.subtitle {
-  margin-top: 12px;
-  color: #a8c9ff;
-  letter-spacing: 5px;
-  font-size: 12px;
-}
-
-.buttons {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  margin-top: 38px;
-}
-
-.btn {
-  display: block;
-  width: min(85%, 310px);
-  padding: 17px 20px;
-  border-radius: 9px;
-  text-decoration: none;
-  color: white;
-  font-weight: bold;
-  letter-spacing: 2px;
-  border: 1px solid #00d9ff;
-  background: linear-gradient(100deg, #0755a8, #5424a8, #0879b8);
-  background-size: 200% 100%;
-  box-shadow: 0 0 20px #008cff66;
-  transition: .25s;
-  animation: shine 4s linear infinite;
-}
-
-.btn:hover {
-  transform: scale(1.05);
-  box-shadow: 0 0 30px #00d9ff;
-}
-
-.install {
-  background: transparent;
-  border-color: #a44cff;
-  color: #d9c1ff;
-  box-shadow: 0 0 15px #a44cff44;
-}
-
-@keyframes shine {
-  to { background-position: 200% 0; }
-}
-
-.status {
-  margin-top: 45px;
-  color: #00e9a1;
-  font-size: 11px;
-  letter-spacing: 3px;
-}
-
-footer {
-  margin-top: 12px;
-  color: #66718e;
-  font-size: 10px;
-  letter-spacing: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
-
 <body>
-<div class="stars"></div>
+<header>
+  <a href="#haut">SKYFALL</a>
+  <nav aria-label="Sections">
+    <a href="#modes">Modes</a><a href="#casier">Casier</a><a href="#armes">Armes</a><a href="#carte">Carte</a><a href="#installer">Installer</a><a class="go" href="jouer/">Jouer</a>
+  </nav>
+</header>
 
-<main class="content">
-  <div class="portal">
-    <div class="portal-core"></div>
+<main>
+<section class="hero" id="haut">
+  <video src="images/film.mp4" poster="images/affiche.jpg" autoplay muted loop playsinline aria-label="Extraits du jeu : planeur, grappin et combats"></video>
+  <div class="txt">
+    <h1>SKYFALL<br>ARENA</h1>
+    <p>Une île dans le ciel, vingt combattants. Déploie ton planeur, accroche ton grappin, reste le dernier.</p>
+    <div class="acts">
+      <a class="btn" href="jouer/">JOUER</a>
+      <a class="btn alt" href="SKYFALL_ARENA.apk" download>Installer sur Android</a>
+    </div>
+    <small>Gratuit, sans compte. Le bouton Jouer marche aussi sur iPhone et PC.</small>
   </div>
+</section>
 
-  <h1>SKYFALL ARENA</h1>
-  <p class="subtitle">THE BATTLE BEGINS</p>
-
-  <div class="buttons">
-    <a class="btn" href="demo.html">
-      ⚡ JOUER MAINTENANT
-    </a>
-
-    <a class="btn install" href="SKYFALL_ARENA.apk" download>
-      ↓ INSTALLER LE JEU
-    </a>
+<section class="band" id="modes"><div class="in">
+  <h2>Choisis ton combat</h2>
+  <p class="lead">Seul contre tous ou en équipe. Dans cette version, coéquipiers et adversaires sont joués par l'ordinateur.</p>
+  <div class="modes">
+    <a href="jouer/" style="background-image:url(images/lobby.webp);background-position:46% 50%;background-size:auto 128%"><h3>Battle Royale</h3><span>20 combattants, un survivant</span></a>
+    <a href="jouer/" style="background-image:url(images/mode_duo.webp);background-position:78% 50%"><h3>2 V 2</h3><span>Premier à 3 manches</span></a>
+    <a href="jouer/" style="background-image:url(images/mode_trio.webp);background-position:66% 50%"><h3>3 V 3</h3><span>Premier à 3 manches</span></a>
+    <a href="jouer/" style="background-image:url(images/mode_cinq.webp);background-position:64% 50%"><h3>5 V 5</h3><span>Premier à 3 manches</span></a>
   </div>
+</div></section>
 
-  <p class="status">● SYSTEM ONLINE</p>
-  <footer id="install">ANDROID — APK 57 MO — VERSION 0.1</footer>
+<section class="band casier" id="casier"><div class="in">
+  <div class="scene" id="scene"><img id="vue" src="images/skin_nova.webp" alt="Nova"></div>
+  <div class="fiche">
+    <h2>Le casier</h2>
+    <h3 id="nom">Nova</h3><b id="rang">Commun</b>
+    <p id="mot">Pilote d'élite de l'île céleste.</p>
+    <div class="choix" id="choix"></div>
+  </div>
+</div></section>
+
+<section class="band armes" id="armes"><div class="in">
+  <h2>L'arsenal</h2>
+  <p class="lead">Fouille les coffres. Plus une arme est rare, plus elle frappe fort.</p>
+  <div id="liste"></div>
+  <div class="plus">
+    <div><h3>Le grappin</h3><p>Accroche un arbre, un toit ou un îlot volant à 48 mètres. Deux charges, qui reviennent toutes seules.</p></div>
+    <div><h3>Soins et boucliers</h3><p>Le kit rend toute ta vie. Mini et gros boucliers ajoutent jusqu'à 100 points de protection.</p></div>
+    <div><h3>Dash et onde de choc</h3><p>Esquive d'un bond, ou repousse tout le monde autour de toi quand ça se resserre.</p></div>
+  </div>
+</div></section>
+
+<section class="band carte" id="carte"><div class="in">
+  <div class="plan" id="plan"><img src="images/carte.webp" alt="L'île vue du dessus" width="1080" height="1080"></div>
+  <div>
+    <h2>Où tu tombes&nbsp;?</h2>
+    <div class="lieux" id="lieux"></div>
+    <p id="lieu">Huit lieux, 56 coffres, et des îlots qui flottent au-dessus. Choisis un nom pour voir l'endroit de près.</p>
+  </div>
+</div></section>
+
+<section class="band jouer" id="installer"><div class="in">
+  <h2>Prêt à sauter&nbsp;?</h2>
+  <div class="trois">
+    <div><h3>Android</h3><ol><li>Télécharge l'APK (60&nbsp;Mo).</li><li>Ouvre le fichier et accepte l'installation depuis ton navigateur.</li><li>Tu avais la version 0.1&nbsp;? Installe par-dessus.</li></ol></div>
+    <div><h3>iPhone</h3><ol><li>Touche Jouer, le jeu s'ouvre dans Safari.</li><li>Tourne ton téléphone à l'horizontale.</li><li>Le premier chargement pèse environ 40&nbsp;Mo&nbsp;: préfère le Wi-Fi.</li></ol></div>
+    <div><h3>PC</h3><ol><li>Touche Jouer, rien à installer.</li><li>ZQSD pour bouger, souris pour viser et tirer.</li><li>A pour le grappin, Espace pour sauter, E pour ouvrir.</li></ol></div>
+  </div>
+  <div class="acts"><a class="btn" href="jouer/">JOUER</a><a class="btn alt" href="SKYFALL_ARENA.apk" download>Télécharger l'APK</a></div>
+</div></section>
 </main>
+<footer><span>SKYFALL ARENA, version 0.2</span><a href="demo.html">Première démo 2D</a><span>Les images et la vidéo viennent du jeu.</span></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const rangs=[["Commun","#4b5f80"],["Rare","#1273d6"],["Épique","#7d35c9"],["Légendaire","#d97a06"]];
+const objets=[
+["skin_nova","Nova",0,"Pilote d'élite de l'île céleste."],["skin_kael","Kael",0,"Explorateur des ruines, toujours prêt."],
+["skin_volta","Volta",1,"Plus rapide que la foudre."],["skin_corail","Corail",1,"Reine des plages et du lac Miroir."],
+["skin_kage","Kage",2,"On ne le voit qu'une fois."],["skin_aurora","Aurora",2,"Gardienne des cristaux de glace."],
+["skin_solaris","Solaris",3,"Le titan qui porte le soleil."],["skin_vortex","Vortex",3,"Venu de l'autre côté du portail."],
+["planeur_delta","Aile Nova",0,"Planeur. Des lames d'acier qui s'ouvrent en éventail."],["planeur_toile","Voile Horizon",1,"Planeur. Une grande voile qui se gonfle d'un coup."],
+["planeur_phenix","Phénix",2,"Planeur. Ses plumes de feu se déploient une à une."],["planeur_prisme","Ailes Prisme",3,"Planeur. Des cristaux d'énergie qui naissent dans ton dos."]];
+$("choix").innerHTML=objets.map((o,i)=>`<button aria-pressed="false" aria-label="${o[1]}" data-i="${i}"><img ${i>7?'class="pl"':''} src="images/${o[0]}.webp" alt=""></button>`).join("");
+const montre=i=>{const o=objets[i];$("vue").src=`images/${o[0]}.webp`;$("vue").alt=o[1];$("nom").textContent=o[1];$("rang").textContent=rangs[o[2]][0];$("mot").textContent=o[3];$("casier").style.setProperty("--c",rangs[o[2]][1]);
+$("scene").classList.remove("pop");void $("scene").offsetWidth;$("scene").classList.add("pop");
+for(const b of $("choix").children)b.setAttribute("aria-pressed",b.dataset.i==i)};
+$("choix").onclick=e=>{const b=e.target.closest("button");if(b)montre(+b.dataset.i)};
+montre(6);
+
+const armes=[["pompe","Fusil à pompe","Dévastateur de près, inutile de loin.",100,100,"30 m",12,6],["assaut","Fusil d'assaut","Fiable partout, 30 balles par chargeur.",23,23,"110 m",42,30],["sniper","Sniper","Lunette et une seule balle bien placée.",98,98,"260 m",100,4]];
+$("liste").innerHTML=armes.map(a=>`<article class="arme"><img src="images/arme_${a[0]}.webp" alt="${a[1]}" loading="lazy"><div><h3>${a[1]}</h3><p>${a[2]}</p>${[["Dégâts",a[3],a[4]],["Portée",a[6],a[5]],["Chargeur",a[7]/.3,a[7]]].map(s=>`<div class="stat"><span>${s[0]}</span><i style="--v:${s[1]}%"></i><em>${s[2]}</em></div>`).join("")}</div></article>`).join("");
+
+const lieux=[["Tour Zénith",0,0,"Le centre de l'île. Trois coffres au sommet : monte l'escalier en spirale, ou prends le grappin."],["Néo-Cité",70,-42,"Gratte-ciel, néons et combats de toit en toit. Beaucoup de butin, beaucoup de monde."],["Bois Brumeux",-64,-48,"Des arbres géants où s'accrocher. Parfait pour disparaître."],["Pic Givré",0,-94,"Le chalet du sommet domine tout. Emmène un sniper."],["Désert Rouge",82,42,"Mesas, arche de pierre et rues poussiéreuses."],["Lac Miroir",38,90,"Plage, ponton et cascade qui tombe dans le vide."],["Val Fleuri",-24,80,"Un village tranquille avec son moulin. Des maisons à fouiller à chaque pas."],["Ruines Antiques",-92,24,"Colonnes brisées et cachettes, loin de la foule."]];
+$("lieux").innerHTML=lieux.map((l,i)=>`<button aria-pressed="false" data-i="${i}">${l[0]}</button>`).join("");
+$("lieux").onclick=e=>{const b=e.target.closest("button");if(!b)return;const l=lieux[b.dataset.i],p=$("plan"),deja=b.getAttribute("aria-pressed")=="true";
+for(const x of $("lieux").children)x.setAttribute("aria-pressed",x==b&&!deja);
+p.style.setProperty("--x",50+l[1]/3+"%");p.style.setProperty("--y",50+l[2]/3+"%");p.style.setProperty("--z",deja?1:2.2);$("lieu").textContent=l[3]};
+
+if(matchMedia("(prefers-reduced-motion:reduce)").matches)document.querySelector("video").removeAttribute("autoplay");
+}
+</script>
 </body>
 </html>

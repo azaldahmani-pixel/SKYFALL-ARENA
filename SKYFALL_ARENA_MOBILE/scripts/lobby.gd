@@ -146,7 +146,7 @@ func _make_scene() -> void:
         flyer.glider.build(gliders[(i + 1) % 4])
         flyer.pose = "plane"
         flyer.on_floor = false
-        _flyers.append({"node": flyer, "t": i * 0.27, "side": -1.0 if i % 2 else 1.0, "y": 3.9 + (i % 3) * 1.1, "z": 15.0 + i * 4.0})
+        _flyers.append({"node": flyer, "t": i * 0.27, "side": -1.0 if i % 2 else 1.0, "y": 2.7 + (i % 3) * 0.8, "z": 15.0 + i * 4.0})
 
 
 func _crate() -> ArrayMesh:
@@ -186,7 +186,7 @@ func _process(delta: float) -> void:
         f["t"] = fmod(f["t"] + delta * 0.022, 1.0)
         var node: Character = f["node"]
         var side: float = f["side"]
-        node.position = Vector3((f["t"] - 0.5) * 46.0 * side, f["y"] - f["t"] * 3.0, f["z"])
+        node.position = Vector3((f["t"] - 0.5) * 46.0 * side, f["y"] - f["t"] * 2.2, f["z"])
         node.rotation.y = -side * PI / 2.0
         node.move = Vector3(0, -5, -12)
         node.glider.target = 1.0 if f["t"] > 0.06 else 0.0

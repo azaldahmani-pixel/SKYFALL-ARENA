@@ -335,6 +335,8 @@ func _markers(player: Node3D) -> void:
         if player.camera.is_position_behind(at):
             continue
         var p: Vector2 = player.camera.unproject_position(at)
+        if not get_rect().grow(60).has_point(p):
+            continue
         draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -12), p + Vector2(9, -12), p]), BLUE)
         _text(p + Vector2(0, -20), other.display_name, 16, Color(0.7, 0.88, 1.0), HORIZONTAL_ALIGNMENT_CENTER, 200)
         draw_rect(Rect2(p + Vector2(-26, 3), Vector2(52 * other.health / 100.0, 5)), Color(0.35, 0.95, 0.5))
