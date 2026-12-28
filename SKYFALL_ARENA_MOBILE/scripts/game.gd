@@ -19,6 +19,8 @@ const Reflet := preload("res://scripts/reflet.gd")
 const Baleine := preload("res://scripts/baleine.gd")
 const Piece := preload("res://scripts/piece.gd")
 const Coffre := preload("res://scripts/coffre.gd")
+const Reliques := preload("res://scripts/reliques.gd")
+const Singularite := preload("res://scripts/singularite.gd")
 
 const ROYALE_SIZE := 24
 const ROUNDS := 3
@@ -78,6 +80,9 @@ var _near_crystal := false
 var _hum := AudioStreamPlayer3D.new()
 var _speakers: Array[AudioStreamPlayer3D] = []
 var _voice := 0
+var _step := 0
+var _step_players: Array[AudioStreamPlayer3D] = []
+var _crater: ArrayMesh
 
 
 func _ready() -> void:
@@ -110,6 +115,12 @@ func _ready() -> void:
         speaker.max_distance = 80.0
         add_child(speaker)
         _speakers.append(speaker)
+    for i in 4:
+        var speaker := AudioStreamPlayer3D.new()
+        speaker.unit_size = 5.0
+        speaker.max_distance = 22.0
+        add_child(speaker)
+        _step_players.append(speaker)
     _hum.stream = Sounds.loop("coffre_appel")
     _hum.unit_size = 4.0
     _hum.max_distance = 17.0
@@ -224,6 +235,11 @@ func _board_whale() -> void:
     for spot in island.loot_spots:
         _add_loot(spot, _random_item(), _loot_id)
         _loot_id += 1
+    # Une relique par sanctuaire, dans un ordre différent à chaque partie
+    var first := _rng.randi() % Reliques.ORDER.size()
+    for k in island.relic_spots.size():
+        _add_loot(island.relic_spots[k], Reliques.item(Reliques.ORDER[(first + k) % Reliques.ORDER.size()]), _loot_id)
+        _loot_id += 1
     var turn := whale.rotation.y
     for i in fighters.size():
         var fighter := fighters[i]
@@ -259,7 +275,7 @@ func _start_round() -> void:
         var rank: int = ranks[fighter.team]
         ranks[fighter.team] += 1
         spots.append(_free_spot(place[0] + axis * side * 27.0 + axis.orthogonal() * (rank - (int(mode["team"]) - 1) / 2.0) * 3.0))
-    var data := {"t": "manche", "n": round_index + 1, "ou": place[0], "axe": axis, "places": spots, "score": score}
+    var data := {"t": "manche", "n": round_index + 1, "ou": place[0], "axe": axis, "places": spots, "score": score, "reliques": fighters.map(func(_f: Node3D) -> String: return Reliques.ORDER.pick_random())}
     tell(data)
     _apply_round(data)
     _plan_zone()
@@ -288,6 +304,7 @@ func _apply_round(data: Dictionary) -> void:
         fighter.slots = [Items.weapon("assaut", 1), Items.weapon("pompe", 1), Items.weapon("sniper", 1), Items.heal("mini", 3), Items.heal("kit", 1)] as Array[Dictionary]
         fighter.slot = -1
         fighter.select(0)
+        fighter.relic = Reliques.item(data["reliques"][i])
         var side := 1.0 if fighter.team == 0 else -1.0
         var spot: Vector3 = data["places"][i]
         fighter.global_position = spot
@@ -351,6 +368,15 @@ func _add_loot(pos: Vector3, item: Dictionary, id: int, from := Vector3.INF) -> 
         spin.add_child(part)
     var halo := MeshInstance3D.new()
     halo.mesh = _halo(item["rarity"])
+    if item["type"] == "relique":
+        # Une relique se repère de loin : colonne de lumière à sa couleur
+        var beam := MeshInstance3D.new()
+        beam.mesh = _beam(item["id"])
+        beam.visibility_range_end = 170.0
+        beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        node.add_child(beam)
+        spin.position.y = 1.05
+        spin.scale = Vector3.ONE * 2.1
     halo.position.y = 0.05
     halo.visibility_range_end = 60.0
     halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -377,6 +403,45 @@ func _halo(rarity: int) -> Mesh:
         kit.lathe(Vector3.ZERO, Vector3.UP, [[0, 0.5], [0.03, 0.48], [0.03, 0.38], [0.0, 0.36]], color, 22, Kit.GLOW)
         _halos[rarity] = kit.commit()
     return _halos[rarity]
+
+
+func _beam(id: String) -> Mesh:
+    var key := "beam_" + id
+    if not _halos.has(key):
+        var mesh := CylinderMesh.new()
+        mesh.top_radius = 0.16
+        mesh.bottom_radius = 0.42
+        mesh.height = 16.0
+        mesh.radial_segments = 16
+        mesh.rings = 1
+        mesh.cap_top = false
+        mesh.cap_bottom = false
+        var shader := Shader.new()
+        shader.code = """
+shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_draw_never;
+uniform vec3 tint : source_color;
+void fragment() {
+    float side = pow(clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.0);
+    float rise = 0.75 + 0.25 * sin(UV.y * 60.0 + TIME * 5.0);
+    ALBEDO = mix(tint, vec3(1.0), 0.25);
+    ALPHA = side * rise * 0.55 * smoothstep(0.0, 0.5, UV.y);
+}
+"""
+        var mat := ShaderMaterial.new()
+        mat.shader = shader
+        mat.set_shader_parameter("tint", Reliques.LIST[id]["color"])
+        mesh.material = mat
+        var moved := ArrayMesh.new()
+        var arrays := mesh.get_mesh_arrays()
+        var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+        for k in points.size():
+            points[k].y += 8.0
+        arrays[Mesh.ARRAY_VERTEX] = points
+        moved.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        moved.surface_set_material(0, mat)
+        _halos[key] = moved
+    return _halos[key]
 
 
 func _add_chest(xf: Transform3D) -> void:
@@ -408,6 +473,8 @@ func open_chest(which: int, fighter: Node3D) -> void:
     tell({"t": "coffre", "c": which, "i": fighter.index})
     _opened(which, fighter)
     var items := [Items.weapon(["assaut", "pompe", "sniper"].pick_random(), mini(3, _rarity() + int(randf() < 0.35))), Items.heal(["mini", "gros", "kit"].pick_random()), _random_item()]
+    if randf() < 0.16:
+        items[2] = Reliques.item(Reliques.ORDER.pick_random())
     var node: Node3D = chest["node"]
     var list := []
     for i in 3:
@@ -441,6 +508,8 @@ func _notify(text: String) -> void:
 
 
 func useful(fighter: Node3D, item: Dictionary) -> bool:
+    if item["type"] == "relique":
+        return fighter.relic.is_empty()
     var same: int = fighter.find(item["id"])
     if same >= 0:
         if item["type"] == "arme":
@@ -529,6 +598,10 @@ func action_for(fighter: Node3D) -> Dictionary:
             return {"text": "OUVRIR LE COFFRE", "chest": i}
     for loot in loots:
         if here.distance_squared_to(loot["pos"]) < 3.6:
+            if loot["item"]["type"] == "relique":
+                if loot["item"]["id"] == fighter.relic.get("id", ""):
+                    continue
+                return {"text": "RELIQUE : " + Items.item_name(loot["item"]), "loot": loot, "color": Reliques.LIST[loot["item"]["id"]]["color"]}
             return {"text": "PRENDRE : " + Items.item_name(loot["item"]), "loot": loot, "color": Items.RARITY[loot["item"]["rarity"]]["color"]}
     return {}
 
@@ -785,6 +858,8 @@ func _on_died(fighter: Node3D, killer: Node3D) -> void:
         for item: Dictionary in fighter.slots:
             if not item.is_empty() and item["id"] != "pistolet":
                 bag.append(item)
+        if not fighter.relic.is_empty():
+            bag.append(fighter.relic)
     _report_death({"t": "mort", "v": fighter.index, "k": killer.index if killer else -1, "sac": bag, "p": fighter.global_position})
 
 
@@ -990,6 +1065,10 @@ func _on_message(from: int, data: Dictionary) -> void:
             if source:
                 source.play("onde")
                 show_wave(source.global_position, source.WAVE_RADIUS)
+        "relique":
+            var bearer := _who(data, "i")
+            if bearer and not bearer.simulated:
+                bearer.relic_effect(str(data["k"]), data["p"], data["q"])
         "mort":
             if not host:
                 _apply_death(data)
@@ -1119,13 +1198,80 @@ func show_burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
     get_tree().create_timer(0.7).timeout.connect(node.queue_free)
 
 
-func show_wave(pos: Vector3, radius: float) -> void:
+# Petit nuage sous le pied ; le son des pas dépend de l'allure.
+func footstep(fighter: Node3D, at: Vector3, fast: bool) -> void:
+    var gap := at.distance_to(camera_position())
+    if gap < 22.0 and fast:
+        var soil: Dictionary = island.soil(at)
+        show_burst(at + Vector3(0, 0.08, 0), soil["dust"], 3, 1.6)
+    if fighter == player or gap < 18.0:
+        _step = (_step + 1) % _step_players.size()
+        var speaker := _step_players[_step]
+        speaker.global_position = at
+        speaker.stream = Sounds.stream("pas_%d" % (randi() % 3))
+        speaker.pitch_scale = randf_range(0.9, 1.12)
+        speaker.volume_db = -15.0 if fighter == player and not fast else -9.0
+        speaker.play()
+
+
+# Images rémanentes du Sablier : la silhouette refait le chemin à l'envers.
+func show_echo(fighter: Node3D, from: Vector3) -> void:
+    if from.distance_to(camera_position()) > 90.0:
+        return
+    var to: Vector3 = fighter.global_position if fighter.simulated else from
+    for k in 6:
+        var node := _effect(_burst_mesh, 0.3 + k * 0.07)
+        node.material_override = glass(Color(0.4, 1.0, 0.75), 0.5)
+        node.position = from.lerp(to, k / 5.0) + Vector3(0, 1.0, 0)
+        node.scale = Vector3(3.2, 14.0, 3.2)
+
+
+func launch_star(fighter: Node3D, from: Vector3, to: Vector3) -> void:
+    fighter.play("relique_etoile")
+    var star := Singularite.new()
+    star.setup(self, fighter)
+    add_child(star)
+    star.global_position = from
+    star.create_tween().tween_property(star, "global_position", to, clampf(from.distance_to(to) / 40.0, 0.1, 0.6)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
+# Impact du météore : cratère lumineux, éclats, onde au ras du sol.
+func show_slam(at: Vector3) -> void:
+    show_wave(at - Vector3(0, 0.4, 0), 7.5, Color(1.0, 0.5, 0.2))
+    if at.distance_to(camera_position()) > 90.0:
+        return
+    show_burst(at + Vector3(0, 0.3, 0), Color(1.0, 0.7, 0.3), 26, 10.0)
+    show_burst(at + Vector3(0, 0.3, 0), Color(0.35, 0.28, 0.28), 16, 7.0)
+    if _crater == null:
+        var kit := Kit.new()
+        for k in 11:
+            var a := k * TAU / 11.0 + 0.3 * sin(k * 2.7)
+            var far := 2.6 + 1.5 * absf(sin(k * 4.3))
+            var path := []
+            for q in 5:
+                var t := q / 4.0
+                path.append(Vector3(cos(a + 0.24 * sin(q * 2.2 + k)) * far * t, 0.04, sin(a + 0.24 * sin(q * 2.2 + k)) * far * t))
+            kit.tube(path, [0.2, 0.13, 0.1, 0.06, 0.005], Color(1.0, 0.5, 0.14), 5, Kit.GLOW, 0.2)
+        _crater = kit.commit()
+    var node := _effect(_crater, 2.4)
+    node.position = at
+    node.rotation.y = randf() * TAU
+    node.scale = Vector3(0.2, 1, 0.2)
+    var tween := node.create_tween()
+    tween.tween_property(node, "scale", Vector3.ONE, 0.12)
+    tween.tween_interval(1.2)
+    tween.tween_property(node, "scale", Vector3(1, 0.01, 1), 0.9)
+    if at.distance_to(player.global_position) < 26.0:
+        player.shake(1.0 - at.distance_to(player.global_position) / 30.0)
+
+
+func show_wave(pos: Vector3, radius: float, color := Color(0.3, 0.88, 1.0)) -> void:
     var mesh := SphereMesh.new()
     mesh.radius = 1.0
     mesh.height = 2.0
     mesh.radial_segments = 28
     mesh.rings = 14
-    var mat := glass(Color(0.3, 0.88, 1.0), 0.5)
+    var mat := glass(color, 0.5)
     mesh.material = mat
     var node := _effect(mesh, 0.5)
     node.position = pos + Vector3(0, 0.6, 0)

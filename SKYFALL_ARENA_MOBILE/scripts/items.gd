@@ -2,12 +2,14 @@ extends RefCounted
 # Armes, soins et boucliers : statistiques et modèles 3D.
 
 const Kit := preload("res://scripts/kit.gd")
+const Reliques := preload("res://scripts/reliques.gd")
 
 const RARITY := [
     {"name": "Commun", "color": Color(0.68, 0.74, 0.8), "power": 1.0},
     {"name": "Rare", "color": Color(0.16, 0.62, 1.0), "power": 1.06},
     {"name": "Épique", "color": Color(0.72, 0.32, 1.0), "power": 1.12},
     {"name": "Légendaire", "color": Color(1.0, 0.66, 0.12), "power": 1.18},
+    {"name": "Relique", "color": Color(0.35, 1.0, 0.82), "power": 1.0},
 ]
 # fore : où la main gauche tient l'arme. kick : recul visuel.
 const WEAPONS := {
@@ -39,11 +41,15 @@ static func heal(id: String, count := 1) -> Dictionary:
 
 
 static func item_name(item: Dictionary) -> String:
+    if item["type"] == "relique":
+        return Reliques.LIST[item["id"]]["name"]
     return WEAPONS[item["id"]]["name"] if item["type"] == "arme" else HEALS[item["id"]]["name"]
 
 
 # Renvoie [modèle, pièce mobile, position de la pièce mobile].
 static func mesh_of(item: Dictionary) -> Array:
+    if item["type"] == "relique":
+        return [Reliques.mesh_of(item["id"])]
     var key: String = item["id"] + str(item["rarity"])
     if not _cache.has(key):
         var kit := Kit.new()
@@ -57,6 +63,8 @@ static func mesh_of(item: Dictionary) -> Array:
             "kit": _medkit(kit)
             "mini": _bottle(kit, 0.62)
             "gros": _bottle(kit, 1.0)
+        kit.shade = 0.28
+        moving.shade = 0.28
         _cache[key] = [kit.commit(), moving.commit()]
     return _cache[key]
 
@@ -115,7 +123,7 @@ static func _rifle(kit: Kit, moving: Kit, tint: Color) -> void:
         kit.box(Vector3(s * 0.018, 0.168, -0.045), Vector3(0.006, 0.045, 0.045), DARK, 0.002)
     kit.box(Vector3(0, 0.192, -0.045), Vector3(0.042, 0.006, 0.045), DARK, 0.002)
     kit.box(Vector3(0, 0.168, -0.05), Vector3(0.006, 0.006, 0.002), Color(1, 0.25, 0.3), 0.0, Kit.GLOW)
-    kit.box(Vector3(0, 0.138, -0.4), Vector3(0.006, 0.026, 0.01), DARK, 0.002)
+    kit.box(Vector3(0, 0.124, -0.4), Vector3(0.008, 0.048, 0.016), DARK, 0.002)
     # Chargeur courbé (pièce mobile)
     moving.extrude([[-0.075, 0.015], [-0.138, 0.012], [-0.148, -0.06], [-0.178, -0.14], [-0.168, -0.155], [-0.118, -0.165], [-0.09, -0.08]], 0.015, DARK, 0.005)
     for k in 3:
@@ -140,7 +148,8 @@ static func _pump(kit: Kit, moving: Kit, tint: Color) -> void:
     kit.extrude([[-0.16, 0.12], [-0.16, 0.104], [-0.42, 0.104], [-0.43, 0.112], [-0.42, 0.12]], 0.014, DARK, 0.004)
     for k in 6:
         kit.box(Vector3(0, 0.1205, -0.19 - k * 0.04), Vector3(0.012, 0.004, 0.022), GREY)
-    kit.ball(Vector3(0, 0.116, -0.6), Vector3.ONE * 0.007, tint, 8, 6, Kit.GLOW)
+    kit.box(Vector3(0, 0.113, -0.6), Vector3(0.006, 0.018, 0.014), DARK, 0.002)
+    kit.box(Vector3(0, 0.12, -0.594), Vector3(0.0055, 0.007, 0.004), tint, 0.0, Kit.GLOW)
     # Cartouches sur le côté
     for k in 5:
         kit.lathe(Vector3(-0.034, 0.045, 0.045 - k * 0.032), Vector3.UP, [[0, 0.0, Color(0.9, 0.7, 0.25)], [0, 0.0115, Color(0.9, 0.7, 0.25)], [0.016, 0.0115], [0.055, 0.0105], [0.055, 0.0]], Color(0.85, 0.12, 0.12), 10)
@@ -177,8 +186,9 @@ static func _sniper(kit: Kit, moving: Kit, tint: Color) -> void:
     # Chargeur et bipied replié
     kit.extrude([[-0.08, 0.01], [-0.16, 0.005], [-0.165, -0.065], [-0.085, -0.06]], 0.015, DARK, 0.005)
     for s: float in [-1.0, 1.0]:
-        kit.tube([Vector3(s * 0.022, 0.03, -0.39), Vector3(s * 0.034, 0.022, -0.6)], [0.006, 0.005], GREY, 8, Kit.METAL)
-        kit.ball(Vector3(s * 0.034, 0.021, -0.61), Vector3(0.009, 0.009, 0.013), DARK, 8, 6)
+        kit.tube([Vector3(s * 0.012, 0.06, -0.375), Vector3(s * 0.027, 0.056, -0.43), Vector3(s * 0.027, 0.056, -0.6)], [0.007, 0.006, 0.005], GREY, 8, Kit.METAL)
+        kit.ball(Vector3(s * 0.027, 0.056, -0.605), Vector3(0.009, 0.009, 0.013), DARK, 8, 6)
+    kit.lathe(Vector3(0, 0.078, -0.415), Vector3.FORWARD, [[0, 0.016], [0.004, 0.026], [0.036, 0.026], [0.04, 0.016]], GREY, 14, Kit.METAL)
     # Culasse (pièce mobile)
     moving.lathe(Vector3(0, 0.098, 0.12), Vector3.FORWARD, [[0, 0.0], [0, 0.013], [0.09, 0.013], [0.09, 0.0]], LIGHT, 12, Kit.METAL)
     moving.tube([Vector3(0.01, 0.098, 0.07), Vector3(0.045, 0.085, 0.075), Vector3(0.06, 0.06, 0.08)], [0.006, 0.006, 0.006], LIGHT, 8, Kit.METAL)

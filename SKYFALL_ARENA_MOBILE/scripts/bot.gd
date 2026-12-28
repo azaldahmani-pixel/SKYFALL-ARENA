@@ -17,6 +17,7 @@ var _leap := 0.0
 
 func _ready() -> void:
     power = 0.55
+    sprint_wish = true
 
 
 # Choisit où atterrir et quand quitter la baleine.
@@ -53,7 +54,7 @@ func _physics_process(delta: float) -> void:
         jump = true
     var outside: bool = game.is_outside(global_position)
     aiming = false
-    if target and is_instance_valid(target) and target.alive and state in ["sol", "grappin"]:
+    if target and is_instance_valid(target) and target.alive and state in ["sol", "grappin", "ailes", "comete"]:
         direction = _fight(delta, direction, outside)
     else:
         target = null
@@ -61,6 +62,10 @@ func _physics_process(delta: float) -> void:
         if direction.length() > 0.1:
             rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 8.0)
 
+    if state == "comete" and target:
+        direction = (target.global_position - global_position).normalized()
+    elif state == "ailes":
+        jump = altitude_above() < 9.0
     if state == "sol":
         direction = direction.rotated(Vector3.UP, _steer)
         # Bloqué : sauter, contourner, sinon grappin
@@ -80,6 +85,11 @@ func _physics_process(delta: float) -> void:
         if flat.length() > game.island.edge(atan2(flat.z, flat.x)) - 9.0:
             direction = -flat.normalized()
     move(delta, direction, jump)
+
+
+func altitude_above() -> float:
+    var below := raycast(global_position, global_position + Vector3.DOWN * 30.0, 1)
+    return global_position.y - below["position"].y if not below.is_empty() else 0.0
 
 
 func _fight(delta: float, direction: Vector3, outside: bool) -> Vector3:
@@ -129,6 +139,9 @@ func _decide() -> void:
         if not hostile(other) or not other.alive or other.state in ["chute", "plane", "baleine"]:
             continue
         var gap := global_position.distance_to(other.global_position)
+        # Le Voile du Néant trompe les adversaires, sauf de tout près
+        if other.veiled() and gap > 6.0:
+            continue
         if gap < best and can_see(other):
             best = gap
             found = other
@@ -136,6 +149,7 @@ func _decide() -> void:
         target = found
         _reaction = randf_range(0.45, 0.95) * _skill
     _look_around()
+    _use_power(best)
     if target:
         _choose_weapon(best)
         if randf() < 0.05:
@@ -157,6 +171,23 @@ func _decide() -> void:
         goal = loot
     elif Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 3.0 or randf() < 0.02 or game.is_outside(goal):
         goal = game.team_goal(self)
+
+
+# Se sert de sa relique au bon moment.
+func _use_power(gap: float) -> void:
+    if relic.is_empty() or relic_wait > 0.0 or state != "sol" or not is_on_floor():
+        return
+    var far := global_position.distance_to(goal)
+    var use := false
+    match relic["id"]:
+        "ailes": use = target == null and far > 45.0 and randf() < 0.2
+        "egide": use = target != null and gap < 32.0 and health < 85.0 and randf() < 0.3
+        "comete": use = target != null and gap > 5.0 and gap < 15.0 and randf() < 0.3
+        "voile": use = target != null and health < 45.0 and randf() < 0.4
+        "sablier": use = health < 40.0 and not _past.is_empty() and _past[0][0] > health + 30.0
+        "etoile": use = target != null and gap > 6.0 and gap < 26.0 and randf() < 0.25
+    if use:
+        use_relic(target.chest() if target else goal)
 
 
 # Trois rayons devant soi : choisit le côté libre.

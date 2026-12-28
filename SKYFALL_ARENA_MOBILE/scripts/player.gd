@@ -57,10 +57,17 @@ func _unhandled_input(event: InputEvent) -> void:
             cycle(-1)
         elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
             cycle(1)
+        elif event.button_index == MOUSE_BUTTON_MIDDLE:
+            ability("grappin")
+        elif event.button_index == MOUSE_BUTTON_XBUTTON1:
+            ability("dash")
+        elif event.button_index == MOUSE_BUTTON_XBUTTON2:
+            ability("relique")
     elif event is InputEventKey and event.pressed and not event.echo:
         match event.physical_keycode:
             KEY_SPACE: ability("saut")
-            KEY_SHIFT: ability("dash")
+            KEY_G: ability("dash")
+            KEY_T: ability("relique")
             KEY_Q: ability("grappin")
             KEY_F: ability("onde")
             KEY_R: ability("recharge")
@@ -80,6 +87,12 @@ func ability(id: String) -> void:
         "saut": _jump = true
         "dash": dash(_direction())
         "onde": shock_wave()
+        "relique":
+            if use_relic(_aim_point(false)):
+                _shake = minf(1.0, _shake + 0.3)
+                _notify(Save.progress("reliques"))
+            elif relic.is_empty():
+                hud.toast("Aucune relique : cherche un sanctuaire")
         "recharge": reload()
         "action": game.interact(self)
         "pont", "rempart", "pilier":
@@ -92,6 +105,11 @@ func ability(id: String) -> void:
         "grappin":
             if hook(_aim_point(true)):
                 _notify(Save.progress("grappin"))
+
+
+func winded() -> void:
+    hud.toast("À bout de souffle")
+    play("souffle")
 
 
 func _notify(text: String) -> void:
@@ -118,7 +136,8 @@ func _physics_process(delta: float) -> void:
     if not hud.touch:
         var active := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
         firing = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-        aiming = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and item()["type"] == "arme" and state in ["sol", "grappin"]
+        aiming = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and item()["type"] == "arme" and state in ["sol", "grappin", "ailes"]
+    sprint_wish = hud.sprint if hud.touch else Input.is_physical_key_pressed(KEY_SHIFT)
     if firing:
         # Les armes non automatiques demandent un appui par tir, sauf au tactile
         var auto: bool = item()["type"] == "arme" and Items.WEAPONS[item()["id"]]["auto"]
@@ -153,6 +172,16 @@ func update_camera(delta: float) -> void:
         height = 2.2
     elif state == "grappin":
         target_fov = 84.0
+    elif state == "ailes" and focus == self:
+        target_fov = 86.0
+        length = 6.6
+        height = 2.0
+    elif state == "comete" and focus == self:
+        target_fov = 92.0
+        length = 7.0
+    elif sprinting and focus == self:
+        target_fov = 82.0
+        length = 4.7
     elif aiming and alive:
         target_fov = Items.WEAPONS[item()["id"]]["zoom"]
         length = 0.0 if zoom else 2.1
@@ -176,6 +205,10 @@ func update_camera(delta: float) -> void:
     _rig.rotation = Vector3(0, yaw + shake.x + (PI if game.finished and alive else 0.0), 0)
     _arm.rotation.x = pitch + shake.y + _kick
     model.visible = not zoom or _arm.get_hit_length() > 1.0
+
+
+func shake(amount: float) -> void:
+    _shake = clampf(_shake + amount, 0.0, 1.0)
 
 
 func shoot(target: Vector3, extra_spread: float) -> void:
@@ -209,7 +242,7 @@ func _aim_point(hooking: bool) -> Vector3:
         var best := AIM_ASSIST if not scoped() else 0.02
         var target: Node3D = null
         for other in game.fighters:
-            if not hostile(other) or not other.alive:
+            if not hostile(other) or not other.alive or other.veiled():
                 continue
             var angle: float = dir.angle_to(other.chest() - from)
             if angle < best and can_see(other):

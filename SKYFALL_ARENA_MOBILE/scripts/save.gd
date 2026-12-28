@@ -13,6 +13,7 @@ const QUESTS := {
     "coffres": {"text": "Ouvre %d coffres", "goal": 8, "coins": 80},
     "grappin": {"text": "Utilise le grappin %d fois", "goal": 15, "coins": 80},
     "forge": {"text": "Forge %d constructions de lumière", "goal": 20, "coins": 90},
+    "reliques": {"text": "Active %d fois une relique", "goal": 6, "coins": 110},
     "tetes": {"text": "Réussis %d tirs à la tête", "goal": 5, "coins": 120},
     "victoires": {"text": "Victoires à décrocher : %d", "goal": 1, "coins": 200},
 }

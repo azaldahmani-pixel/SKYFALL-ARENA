@@ -11,6 +11,7 @@ static var _materials: Array[Material] = []
 var xf := Transform3D.IDENTITY
 var bind: Array = [0, 1.0]
 var skinned := false
+var shade := 0.0              # ombre douce peinte sous les volumes
 var _parts: Array[Part] = [Part.new(), Part.new(), Part.new()]
 
 
@@ -44,6 +45,14 @@ static func materials() -> Array[Material]:
                 mat.rim_tint = 0.6
             _materials.append(mat)
     return _materials
+
+
+func part(mat: int) -> Part:
+    return _parts[mat]
+
+
+func smooth(p: Part, first: int) -> void:
+    _smooth(p, first)
 
 
 func vert(p: Part, pos: Vector3, normal: Vector3, color: Color, binding: Array = bind) -> int:
@@ -292,6 +301,12 @@ func extrude(outline: Array, half: float, color: Color, bevel := 0.004, mat := M
 
 # lod : ajoute des versions simplifiées, choisies par le moteur selon la distance.
 func commit(lod := false) -> ArrayMesh:
+    if shade > 0.0:
+        for kind: int in [MATTE, METAL]:
+            var p := _parts[kind]
+            for k in p.v.size():
+                var dim := 1.0 - shade * (0.5 - 0.5 * p.n[k].y)
+                p.c[k] = Color(p.c[k].r * dim, p.c[k].g * dim, p.c[k].b * lerpf(dim, 1.0, 0.15))
     if lod:
         return _commit_lod()
     var mesh := ArrayMesh.new()

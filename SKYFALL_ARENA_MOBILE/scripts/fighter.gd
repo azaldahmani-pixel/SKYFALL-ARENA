@@ -7,8 +7,12 @@ const Character := preload("res://scripts/character.gd")
 const Items := preload("res://scripts/items.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Piece := preload("res://scripts/piece.gd")
+const Reliques := preload("res://scripts/reliques.gd")
+const Worn := preload("res://scripts/relique_portee.gd")
 
 const SPEED := 5.5
+const SPRINT := 8.4
+const STAMINA := 10.0         # secondes de sprint, et autant pour tout récupérer
 const JUMP := 8.8
 const GRAVITY := 22.0
 const DASH_COOLDOWN := 6.0
@@ -25,6 +29,8 @@ const GLIDE_SPEED := 14.0
 const DIVE_FALL := -44.0
 const DIVE_SPEED := 12.0
 const OPENING := 28.0        # hauteur où le planeur s'ouvre tout seul
+const SLAM_RADIUS := 7.5
+const SLAM_DAMAGE := 40.0
 
 var game: Node3D
 var index := 0                # rang dans la partie, identique sur tous les appareils
@@ -39,7 +45,7 @@ var slots: Array[Dictionary] = []
 var slot := 0
 var kills := 0
 var alive := true
-var state := "sol"             # sol, chute (piqué), plane, grappin, baleine
+var state := "sol"             # sol, chute (piqué), plane, grappin, baleine, ailes, comete
 var frozen := false
 var aiming := false
 var pitch := 0.0
@@ -57,6 +63,14 @@ var altitude := 0.0
 var _rescue := false          # une bourrasque ramène vers l'île, une fois par saut
 var _gust := 0.0
 var lifted := false
+var stamina := STAMINA
+var spent := false            # à bout de souffle : il faut tout récupérer
+var sprint_wish := false
+var sprinting := false
+var relic := {}
+var relic_wait := 0.0
+var relic_time := 0.0         # durée restante du pouvoir
+var wind := Vector3.ZERO      # poussée venue du décor, remise à zéro à chaque image
 
 var _seat := Vector2.ZERO     # place sur le dos de la baleine
 var _build_wait := 0.0
@@ -70,6 +84,15 @@ var _alert := 0.0
 var _rope := MeshInstance3D.new()
 var _audio := AudioStreamPlayer3D.new()
 var _skip := 0
+var _calm := 0.0              # après un tir, le sprint attend un instant
+var _flap := 0.0
+var _airtime := 0.0
+var _past: Array = []         # [vie, bouclier, position] des 4 dernières secondes
+var _past_wait := 0.0
+var _worn: Worn
+var _worn_id := ""
+var _veiled := false
+var _steps := 0
 var _skipped := 0.0
 
 
@@ -121,6 +144,14 @@ func reset() -> void:
     hooks = HOOK_CHARGES
     hook_wait = 0.0
     energy = 100.0
+    stamina = STAMINA
+    spent = false
+    sprinting = false
+    relic = {}
+    relic_wait = 0.0
+    relic_time = 0.0
+    wind = Vector3.ZERO
+    _past.clear()
     slots.clear()
     for i in SLOTS:
         slots.append({})
@@ -174,10 +205,13 @@ func move(delta: float, direction: Vector3, jump: bool) -> void:
             return
         "chute", "plane": _fly(delta, direction, jump)
         "grappin": _pull(delta, jump)
+        "ailes": _soar(delta, direction, jump)
+        "comete": _comet(delta, direction)
         _: _walk(delta, direction, jump)
     move_and_slide()
     if state == "sol" and is_on_wall() and is_on_floor() and direction.length() > 0.2:
         _step_up(direction)
+    wind = Vector3.ZERO
     _animate(delta)
     if global_position.y < -45.0:
         take_damage(9999.0, null)
@@ -205,6 +239,21 @@ func _timers(delta: float) -> void:
     _build_wait = maxf(0.0, _build_wait - delta)
     _lift_sound = maxf(0.0, _lift_sound - delta)
     energy = minf(100.0, energy + delta * game.energy_flow(self))
+    _calm = maxf(0.0, _calm - delta)
+    if not sprinting:
+        stamina = minf(STAMINA, stamina + delta)
+        spent = spent and stamina < STAMINA
+    relic_wait = maxf(0.0, relic_wait - delta)
+    if relic_time > 0.0:
+        relic_time -= delta
+        if relic_time <= 0.0:
+            _relic_over()
+    _past_wait -= delta
+    if _past_wait <= 0.0:
+        _past_wait = 0.1
+        _past.append([health, shield, global_position, state])
+        if _past.size() > 41:
+            _past.pop_front()
     if hooks < HOOK_CHARGES:
         hook_wait -= delta
         if hook_wait <= 0.0:
@@ -295,24 +344,37 @@ func _open_glider() -> void:
 func _walk(delta: float, direction: Vector3, jump: bool) -> void:
     _dash_time = maxf(0.0, _dash_time - delta)
     _push = _push.move_toward(Vector3.ZERO, delta * 30.0)
+    # Sprint : vers l'avant, sans viser ni tirer, tant qu'il reste du souffle
+    var ahead := -global_basis.z.dot(direction)
+    sprinting = sprint_wish and not spent and stamina > 0.0 and ahead > 0.45 and use_time < 0.0 and not aiming and _calm <= 0.0 and not guarding()
     var speed := SPEED
-    if use_time >= 0.0:
+    if sprinting:
+        speed = SPRINT
+        stamina -= delta
+        if stamina <= 0.0:
+            stamina = 0.0
+            spent = true
+            sprinting = false
+            winded()
+    elif use_time >= 0.0:
         speed = 3.0
-    elif aiming:
+    elif aiming or guarding():
         speed = 3.5
-    var target := direction.limit_length(1.0) * speed
+    var soil: Dictionary = game.island.soil(global_position)
+    speed *= soil["speed"] * (1.2 if veiled() else 1.0)
+    var target := direction.limit_length(1.0) * speed + Vector3(wind.x, 0, wind.z)
     var flat := Vector3(velocity.x, 0, velocity.z)
-    var control := 65.0
+    var control: float = 65.0 * soil["grip"]
     if not is_on_floor():
         # L'élan du grappin et des tremplins est conservé en l'air
         control = 9.0 if flat.length() > speed * 1.1 else 28.0
     flat = flat.move_toward(target, control * delta)
     if _dash_time > 0.0:
         flat = _dash_dir * 15.0
-    velocity = Vector3(flat.x, velocity.y - GRAVITY * delta, flat.z)
+    velocity = Vector3(flat.x, velocity.y - GRAVITY * soil["gravity"] * delta + wind.y * delta * 4.0, flat.z)
     if is_on_floor():
         if jump:
-            velocity.y = JUMP
+            velocity.y = JUMP * soil["jump"]
             play("saut")
         for pad: Vector3 in game.island.jump_pads:
             if pad.distance_squared_to(global_position) < 2.6:
@@ -329,6 +391,172 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
             _open_glider()
     _rise(delta)
     velocity += _push * delta * 10.0
+
+
+# À bout de souffle (le joueur l'affiche et l'entend).
+func winded() -> void:
+    pass
+
+
+# ---------- Reliques ----------
+
+func guarding() -> bool:
+    return relic_time > 0.0 and relic.get("id", "") == "egide"
+
+
+func veiled() -> bool:
+    return relic_time > 0.0 and relic.get("id", "") == "voile"
+
+
+# Active la relique portée. « target » : point visé, pour l'étoile noire.
+func use_relic(target: Vector3) -> bool:
+    if relic.is_empty() or relic_wait > 0.0 or relic_time > 0.0 or not alive or frozen or state not in ["sol", "grappin"]:
+        return false
+    var id: String = relic["id"]
+    var stats: Dictionary = Reliques.LIST[id]
+    var data := {"t": "relique", "i": index, "k": id, "p": global_position, "q": global_position}
+    match id:
+        "ailes":
+            state = "ailes"
+            velocity.y = 14.0
+            _airtime = 0.0
+            _flap = 0.3
+            aiming = false
+        "comete":
+            state = "comete"
+            velocity = Vector3(velocity.x, 25.0, velocity.z)
+            _airtime = 0.0
+            aiming = false
+        "sablier":
+            if _past.size() < 10:
+                return false
+            var before: Array = _past[0]
+            global_position = before[2]
+            health = maxf(health, before[0])
+            shield = maxf(shield, before[1])
+            velocity = Vector3.ZERO
+            state = "sol"
+            _past.clear()
+            data["q"] = global_position
+        "etoile":
+            var from := chest()
+            var aim := from + (target - from).limit_length(30.0)
+            var hit := raycast(from, aim, 1)
+            data["q"] = (hit["position"] + hit["normal"] * 1.1 if not hit.is_empty() else aim) + Vector3(0, 0.3, 0)
+    cancel()
+    relic_wait = stats["wait"] + float(stats["time"])
+    relic_time = stats["time"]
+    game.tell(data)
+    relic_effect(id, data["p"], data["q"])
+    return true
+
+
+# Ce que tout le monde voit et entend.
+func relic_effect(id: String, from: Vector3, to: Vector3) -> void:
+    var tint: Color = Reliques.LIST[id]["color"] if Reliques.LIST.has(id) else Color.WHITE
+    match id:
+        "sablier":
+            game.show_echo(self, from)
+            game.show_burst(from + Vector3(0, 1.1, 0), tint, 18, 4.0)
+            game.show_burst(to + Vector3(0, 1.1, 0), tint, 18, 4.0)
+            game.sound_at("sablier", to)
+        "etoile": game.launch_star(self, chest(), to)
+        "impact":
+            game.show_slam(to)
+            game.sound_at("impact", to)
+        _:
+            play("relique_" + id)
+            game.show_burst(chest(), tint, 14, 4.0)
+
+
+func _relic_over() -> void:
+    relic_time = 0.0
+    if state == "ailes":
+        _land_wings()
+
+
+func drop_relic() -> void:
+    relic_time = 0.0
+    relic_wait = 0.0
+    if state in ["ailes", "comete"]:
+        state = "sol"
+
+
+# Vol libre : on va où l'on regarde, SAUT donne un coup d'aile.
+func _soar(delta: float, direction: Vector3, jump: bool) -> void:
+    _airtime += delta
+    _flap = maxf(0.0, _flap - delta)
+    var ahead := -global_basis.z.dot(direction)
+    var flat := Vector3(velocity.x, 0, velocity.z).move_toward(direction.limit_length(1.0) * 13.5 + Vector3(wind.x, 0, wind.z), delta * 34.0)
+    var climb := sin(pitch) * 11.0 * maxf(0.0, ahead) - 1.6
+    if global_position.y > 118.0:
+        climb = minf(climb, -2.0)
+    velocity = Vector3(flat.x, move_toward(velocity.y, climb, delta * 17.0), flat.z)
+    if jump and _flap <= 0.0:
+        _flap = 0.55
+        velocity.y = maxf(velocity.y, 10.5)
+        play("aile")
+    if is_on_floor() and _airtime > 0.5:
+        relic_time = 0.0
+        state = "sol"
+
+
+func _land_wings() -> void:
+    state = "sol"
+    if raycast(global_position, global_position + Vector3.DOWN * 7.0, 1).is_empty():
+        _open_glider()
+
+
+# Bond, puis chute de météore.
+func _comet(delta: float, direction: Vector3) -> void:
+    _airtime += delta
+    var fast := 7.0 if _airtime < 0.6 else 15.0
+    var flat := Vector3(velocity.x, 0, velocity.z).move_toward(direction.limit_length(1.0) * fast, delta * 60.0)
+    velocity = Vector3(flat.x, move_toward(velocity.y, 0.0, delta * 34.0) if _airtime < 0.6 else move_toward(velocity.y, -46.0, delta * 190.0), flat.z)
+    if is_on_floor() and _airtime > 0.3:
+        state = "sol"
+        relic_time = 0.0
+        velocity = Vector3.ZERO
+        game.tell({"t": "relique", "i": index, "k": "impact", "p": global_position, "q": global_position})
+        relic_effect("impact", global_position, global_position)
+        for other in game.fighters.duplicate():
+            if not hostile(other) or not other.alive:
+                continue
+            var offset: Vector3 = other.global_position - global_position
+            if offset.length() < SLAM_RADIUS:
+                var force := 1.0 - 0.6 * offset.length() / SLAM_RADIUS
+                offset.y = 0.0
+                other.push(offset.normalized() * 14.0 * force)
+                var dealt: float = other.take_damage(SLAM_DAMAGE * force * power, self)
+                landed_hit(other, dealt, false, other.chest())
+    elif _airtime > 3.2:
+        relic_time = 0.0
+        _open_glider()
+
+
+# La relique se voit sur le personnage : ailes, miroir, masque…
+func _show_relic(delta: float) -> void:
+    var id: String = relic.get("id", "")
+    if id != _worn_id:
+        _worn_id = id
+        model.strip()
+        _worn = null
+        if id != "":
+            _worn = Worn.new()
+            var spot: Array = _worn.build(id)
+            model.attach(_worn, spot[0], Transform3D(Basis.IDENTITY, spot[1]))
+            _worn.dome_on(self)
+    if _worn:
+        _worn.active = relic_time > 0.0
+        _worn.update(delta)
+    model.guard = 1.0 if guarding() else 0.0
+    if veiled() != _veiled:
+        _veiled = veiled()
+        model.cloak(Reliques.veil(0.55 if hostile_to_me() == false else 0.14) if _veiled else null)
+
+
+func hostile_to_me() -> bool:
+    return game.player != self and game.player.team != team
 
 
 # Colonnes de vent : elles portent jusqu'en haut, même sans grappin.
@@ -464,14 +692,21 @@ func _animate(delta: float) -> void:
     model.move = global_basis.inverse() * velocity
     model.on_floor = grounded()
     model.pose = "sol" if state == "baleine" else state
+    model.sprint = 1.0 if sprinting else 0.0
+    model.slope = global_basis.inverse() * get_floor_normal() if simulated and is_on_floor() and state == "sol" else Vector3.UP
     model.pitch = pitch
     model.emote = emote
     model.aiming = 1.0 if aiming or _alert > 0.0 else 0.0
     var held := item()
     model.reload = reload_time / float(Items.WEAPONS[held["id"]]["reload"]) if reload_time >= 0.0 else -1.0
     model.using = use_time / float(Items.HEALS[held["id"]]["time"]) if use_time >= 0.0 else -1.0
+    _show_relic(_skipped)
     model.update(_skipped)
     _skipped = 0.0
+    if model.steps != _steps:
+        _steps = model.steps
+        if far < 26.0 and state == "sol":
+            game.footstep(self, model.step_at, sprinting)
 
 
 func grounded() -> bool:
@@ -526,6 +761,11 @@ func find(id: String) -> int:
 
 # Ramassage automatique ; faux si l'objet demande un échange.
 func collect(loot: Dictionary) -> bool:
+    if loot["type"] == "relique":
+        if not relic.is_empty():
+            return false
+        relic = loot
+        return true
     var same := find(loot["id"])
     if loot["type"] == "soin":
         var stack: int = Items.HEALS[loot["id"]]["stack"]
@@ -553,6 +793,11 @@ func collect(loot: Dictionary) -> bool:
 
 # Échange avec l'objet en main. Renvoie l'objet lâché.
 func swap(loot: Dictionary) -> Dictionary:
+    if loot["type"] == "relique":
+        var worn := relic
+        drop_relic()
+        relic = loot
+        return worn
     var old := item()
     slots[slot] = loot
     cancel()
@@ -570,7 +815,7 @@ func reload() -> void:
 
 # Déclenche l'objet en main : tir ou soin.
 func trigger(target: Vector3, extra_spread := 0.0) -> void:
-    if not alive or frozen or state in ["chute", "plane", "baleine"] or fire_wait > 0.0:
+    if not alive or frozen or state in ["chute", "plane", "baleine", "comete"] or fire_wait > 0.0:
         return
     if item()["type"] == "arme":
         shoot(target, extra_spread)
@@ -620,6 +865,9 @@ func shoot(target: Vector3, extra_spread: float) -> void:
         return
     held["ammo"] -= 1
     fire_wait = stats["delay"]
+    _calm = 0.45
+    if veiled():
+        relic_time = 0.0
     _alert = 1.6
     var from := chest() + Vector3(0, 0.15, 0)
     var forward := (target - from).normalized()
@@ -694,12 +942,25 @@ func can_see(other: Node3D) -> bool:
 func take_damage(amount: float, from: Node3D) -> float:
     if not alive or game.finished or game.pause > 0.0:
         return 0.0
+    if from and from != self and guarding():
+        var side: Vector3 = from.global_position - global_position
+        if Vector3(side.x, 0, side.z).normalized().dot(-global_basis.z) > 0.15:
+            # Égide : le tir repart d'où il vient
+            if _worn:
+                _worn.struck()
+            game.sound_at("reflet", chest())
+            game.show_tracer(chest() - global_basis.z, from.chest(), Color(0.5, 0.95, 1.0))
+            if amount > 3.0:
+                from.take_damage(amount * 0.6, self)
+            return 0.0
     var absorbed := minf(shield, amount)
     # La zone et les chutes ignorent le bouclier
     if from == null:
         absorbed = 0.0
     shield -= absorbed
     health -= amount - absorbed
+    if from:
+        model.flinch(from.global_position)
     was_hit(from)
     if health <= 0.0:
         vanish()
@@ -713,6 +974,10 @@ func vanish() -> void:
     collision_layer = 0
     visible = false
     _rope.visible = false
+    relic_time = 0.0
+    if _worn:
+        _worn.active = false
+        _worn.update(9.0)
     cancel()
     set_physics_process(false)
     game.show_burst(chest(), Color(0.4, 0.95, 1.0), 22, 6.0)

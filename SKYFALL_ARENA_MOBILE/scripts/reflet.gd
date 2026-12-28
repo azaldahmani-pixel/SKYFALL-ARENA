@@ -1,7 +1,7 @@
 extends "res://scripts/fighter.gd"
 # Combattant commandé par un autre appareil : on affiche ce qu'il nous envoie.
 
-const FLAGS := ["sol", "chute", "plane", "grappin", "baleine"]
+const FLAGS := ["sol", "chute", "plane", "grappin", "baleine", "ailes", "comete"]
 
 var _goal := Vector3.ZERO
 var _speed := Vector3.ZERO
@@ -83,9 +83,11 @@ static func pack(f: Node3D, out: StreamPeerBuffer) -> void:
     out.put_u8(busy)
     for k in 3:
         out.put_16(clampi(roundi(f._hook_point[k] * 64.0), -32767, 32767) if f.state == "grappin" else 0)
+    # Relique portée, pouvoir en cours, sprint
+    out.put_u8((Reliques.ORDER.find(f.relic["id"]) + 1 if not f.relic.is_empty() else 0) | (16 if f.relic_time > 0.0 else 0) | (32 if f.sprinting else 0))
 
 
-const SIZE := 23
+const SIZE := 24
 
 
 func unpack(data: StreamPeerBuffer) -> void:
@@ -99,6 +101,14 @@ func unpack(data: StreamPeerBuffer) -> void:
     shield = data.get_u8()
     var busy := data.get_u8()
     var point := Vector3(data.get_16(), data.get_16(), data.get_16()) / 64.0
+    var extra := data.get_u8()
+    var worn := extra & 15
+    if worn == 0 or worn > Reliques.ORDER.size():
+        relic = {}
+    elif relic.get("id", "") != Reliques.ORDER[worn - 1]:
+        relic = Reliques.item(Reliques.ORDER[worn - 1])
+    relic_time = 1.0 if extra & 16 else 0.0
+    sprinting = extra & 32 != 0
     _goal = pos
     _age = 0.0
     if not _fresh:

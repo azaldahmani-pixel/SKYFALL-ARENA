@@ -12,7 +12,7 @@ const Save := preload("res://scripts/save.gd")
 
 const SERVER := "wss://0.peerjs.com/peerjs"
 # À augmenter dès que deux versions du jeu ne peuvent plus jouer ensemble
-const PREFIX := "skyfall-arena-v3-"
+const PREFIX := "skyfall-arena-v4-"
 const LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const ICE := {"iceServers": [
     {"urls": ["stun:stun.l.google.com:19302"]},

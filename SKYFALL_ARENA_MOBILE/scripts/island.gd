@@ -40,6 +40,7 @@ var jump_pads: Array[Vector3] = []
 # Colonnes de vent : [pied, hauteur atteinte]
 var lifts: Array[Dictionary] = []
 var crystals: Array[Vector3] = []
+var relic_spots: Array[Vector3] = []
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
@@ -1399,3 +1400,7 @@ func place_name(pos: Vector3) -> String:
         if Vector2(pos.x, pos.z).distance_to(PLACES[key][0]) < PLACES[key][1]:
             return key
     return ""
+
+
+func soil(_pos: Vector3) -> Dictionary:
+    return {"speed": 1.0, "grip": 1.0, "gravity": 1.0, "jump": 1.0, "dust": Color(0.6, 0.5, 0.4)}

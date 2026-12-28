@@ -15,3 +15,13 @@ static func loop(id: String) -> AudioStream:
     sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
     sound.loop_end = int(sound.get_length() * sound.mix_rate)
     return sound
+
+
+# Ambiance d'une région (boucle compressée).
+static func ambience(id: String) -> AudioStream:
+    var key := "amb_" + id
+    if not _cache.has(key):
+        var sound := load("res://assets/sons/%s.ogg" % key) as AudioStreamOggVorbis
+        sound.loop = true
+        _cache[key] = sound
+    return _cache[key]
