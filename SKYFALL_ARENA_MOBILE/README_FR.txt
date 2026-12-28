@@ -1,19 +1,36 @@
-SKYFALL ARENA — prototype de lobby Godot 4
+SKYFALL ARENA — Battle Royale 3D (Godot 4)
 
 CONTENU
-- Scène 3D de lobby
-- Personnage construit avec des formes 3D simples
-- Bouton DANSE
-- Interface de départ
+- Île flottante : ville, forêt, ruines, tour centrale, plateformes et tremplins
+- 14 bots, largage en planeur, zone qui rétrécit, dernier survivant
+- 4 armes, bouclier, soins, dash et onde de choc
+- Lobby avec danse, mini-carte, commandes PC et tactiles
+Le multijoueur en ligne n'est pas encore fait : les adversaires sont des bots.
 
-IMPORTANT
-Ceci est un prototype de départ, pas un jeu complet et pas un fichier IPA/APK.
-Le projet n'a pas été compilé ni testé dans Godot dans cet environnement.
-
-OUVRIR LE PROJET
+OUVRIR LE PROJET SUR PC
 1. Décompresser l'archive.
-2. Ouvrir Godot 4 sur un ordinateur.
-3. Importer le dossier contenant project.godot.
-4. Lancer le projet avec F6 ou F5.
+2. Ouvrir Godot 4.3 ou plus récent, puis « Importer ».
+3. Choisir le fichier project.godot.
+4. Appuyer sur F5 pour jouer.
 
-Sur iPhone, l'éditeur Godot complet n'est pas disponible comme sur ordinateur.
+COMMANDES PC
+ZQSD : bouger        Souris : viser       Clic gauche : tirer
+Espace : sauter      Shift : dash         E : onde de choc
+Échap : libérer la souris
+
+COMMANDES ANDROID
+Côté gauche : joystick     Côté droit : glisser pour regarder
+Boutons FEU, SAUT, DASH, ONDE
+
+ARMES (de la plus faible à la plus forte)
+Pistolet, Fusil à impulsion, Canon plasma, Rayon stellaire
+Les meilleures armes sont en haut de la tour centrale.
+
+FICHIERS
+scripts/game.gd     règles de la partie, zone, butin
+scripts/island.gd   carte
+scripts/fighter.gd  déplacements, armes, pouvoirs
+scripts/player.gd   caméra et commandes du joueur
+scripts/bot.gd      intelligence des bots
+scripts/hud.gd      interface et boutons tactiles
+scripts/model.gd    personnage et animations

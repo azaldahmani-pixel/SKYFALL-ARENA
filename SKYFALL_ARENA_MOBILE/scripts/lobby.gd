@@ -1,113 +1,86 @@
 extends Node3D
+# Lobby : personnage 3D, danse et lancement de la partie.
 
-var angle := 0.0
-var character: Node3D
+const Model := preload("res://scripts/model.gd")
+const Game := preload("res://scripts/game.gd")
+
+var character: Model
+var dancing := false
+
 
 func _ready() -> void:
-    var world := WorldEnvironment.new()
-    var env := Environment.new()
-    env.background_mode = Environment.BG_SKY
-    env.sky = Sky.new()
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.65, 0.75, 1.0)
-    env.ambient_light_energy = 0.8
-    world.environment = env
-    add_child(world)
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    Game.make_world(self)
+    _disc(3.2, 0.4, -0.2, Model.material(Color(0.14, 0.22, 0.38)))
+    _disc(3.35, 0.1, -0.1, Model.material(Color(0.15, 0.85, 1.0), 1.5))
+    _disc(1.6, 0.06, 0.02, Model.material(Color(0.55, 0.3, 1.0), 1.0))
 
-    var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-50, -30, 0)
-    sun.light_energy = 1.3
-    add_child(sun)
-
-    var floor := MeshInstance3D.new()
-    var floor_mesh := PlaneMesh.new()
-    floor_mesh.size = Vector2(30, 30)
-    floor.mesh = floor_mesh
-    var floor_mat := StandardMaterial3D.new()
-    floor_mat.albedo_color = Color(0.12, 0.22, 0.32)
-    floor.material_override = floor_mat
-    floor.position.y = -0.15
-    add_child(floor)
-
-    var platform := MeshInstance3D.new()
-    var cylinder := CylinderMesh.new()
-    cylinder.top_radius = 3.2
-    cylinder.bottom_radius = 3.2
-    cylinder.height = 0.35
-    platform.mesh = cylinder
-    var platform_mat := StandardMaterial3D.new()
-    platform_mat.albedo_color = Color(0.15, 0.55, 0.8)
-    platform.material_override = platform_mat
-    add_child(platform)
-
-    character = Node3D.new()
-    character.position.y = 0.35
-    add_child(character)
-    _make_character()
+    var pivot := Node3D.new()
+    pivot.rotation.y = PI + 0.35
+    add_child(pivot)
+    character = Model.new()
+    pivot.add_child(character)
+    character.build(Color(0.1, 0.75, 1.0))
 
     var camera := Camera3D.new()
-    camera.position = Vector3(0, 3.2, 8)
-    camera.look_at(Vector3(0, 1.2, 0))
-    camera.current = true
+    camera.fov = 45.0
     add_child(camera)
-
+    camera.look_at_from_position(Vector3(-1.6, 1.9, 6.2), Vector3(-1.2, 1.15, 0))
+    camera.make_current()
     _make_ui()
 
-func _make_character() -> void:
-    var body := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.48
-    capsule.height = 1.5
-    body.mesh = capsule
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.12, 0.75, 0.95)
-    mat.metallic = 0.15
-    body.material_override = mat
-    body.position.y = 1.0
-    character.add_child(body)
 
-    var head := MeshInstance3D.new()
-    var sphere := SphereMesh.new()
-    sphere.radius = 0.42
-    sphere.height = 0.84
-    head.mesh = sphere
-    var head_mat := StandardMaterial3D.new()
-    head_mat.albedo_color = Color(0.95, 0.72, 0.52)
-    head.material_override = head_mat
-    head.position.y = 2.0
-    character.add_child(head)
+func _process(delta: float) -> void:
+    character.animate(delta, 0.0, true, false, dancing)
+
+
+func _disc(radius: float, height: float, y: float, mat: Material) -> void:
+    var node := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = height
+    node.mesh = mesh
+    node.material_override = mat
+    node.position.y = y
+    add_child(node)
+
 
 func _make_ui() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
-    var panel := PanelContainer.new()
-    panel.position = Vector2(24, 24)
-    panel.custom_minimum_size = Vector2(280, 0)
-    layer.add_child(panel)
+    var margin := MarginContainer.new()
+    margin.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+    for side: String in ["left", "top", "bottom"]:
+        margin.add_theme_constant_override("margin_" + side, 56)
+    layer.add_child(margin)
     var box := VBoxContainer.new()
-    panel.add_child(box)
+    box.alignment = BoxContainer.ALIGNMENT_CENTER
+    box.add_theme_constant_override("separation", 16)
+    margin.add_child(box)
+    _label(box, "SKYFALL ARENA", 56, Color.WHITE)
+    _label(box, "15 combattants. Une île. Un seul survivant.", 20, Color(0.85, 0.95, 1.0))
+    _button(box, "JOUER", 34, func() -> void: get_tree().change_scene_to_file("res://scenes/Game.tscn"))
+    _button(box, "DANSE", 22, func() -> void: dancing = not dancing)
+    if not OS.has_feature("mobile"):
+        _label(box, "ZQSD : bouger    Souris : viser    Clic : tirer\nEspace : sauter    Shift : dash    E : onde de choc\nÉchap : libérer la souris", 17, Color(0.85, 0.95, 1.0))
 
-    var title := Label.new()
-    title.text = "SKYFALL ARENA"
-    title.add_theme_font_size_override("font_size", 28)
-    box.add_child(title)
 
-    var subtitle := Label.new()
-    subtitle.text = "LOBBY • Prototype de départ"
-    box.add_child(subtitle)
+func _label(box: Control, text: String, font_size: int, color: Color) -> void:
+    var label := Label.new()
+    label.text = text
+    label.add_theme_font_size_override("font_size", font_size)
+    label.add_theme_color_override("font_color", color)
+    label.add_theme_color_override("font_outline_color", Color(0.02, 0.08, 0.25))
+    label.add_theme_constant_override("outline_size", 8)
+    box.add_child(label)
 
-    var dance := Button.new()
-    dance.text = "DANSE"
-    dance.pressed.connect(_dance)
-    box.add_child(dance)
 
-    var play := Button.new()
-    play.text = "JOUER (bientôt)"
-    play.disabled = true
-    box.add_child(play)
-
-func _dance() -> void:
-    if character:
-        var tween := create_tween()
-        tween.tween_property(character, "rotation:y", TAU, 0.8)
-        tween.tween_property(character, "rotation:y", 0.0, 0.8)
+func _button(box: Control, text: String, font_size: int, action: Callable) -> void:
+    var button := Button.new()
+    button.text = text
+    button.custom_minimum_size = Vector2(340, 74)
+    button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    button.add_theme_font_size_override("font_size", font_size)
+    button.pressed.connect(action)
+    box.add_child(button)
