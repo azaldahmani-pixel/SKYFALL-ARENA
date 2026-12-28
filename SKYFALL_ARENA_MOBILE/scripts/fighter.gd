@@ -70,6 +70,7 @@ var sprinting := false
 var relic := {}
 var relic_wait := 0.0
 var relic_time := 0.0         # durée restante du pouvoir
+var soil := {"id": "prairie", "speed": 1.0, "grip": 1.0, "gravity": 1.0, "jump": 1.0, "heal": 0.0, "energy": 1.0, "dust": Color(0.5, 0.5, 0.4)}
 var wind := Vector3.ZERO      # poussée venue du décor, remise à zéro à chaque image
 
 var _seat := Vector2.ZERO     # place sur le dos de la baleine
@@ -93,6 +94,10 @@ var _worn: Worn
 var _worn_id := ""
 var _veiled := false
 var _steps := 0
+var _soil_wait := 0.0
+var _chill := 0
+var _peace := 0.0             # secondes écoulées depuis la dernière blessure
+var danger := ""              # "lave", "gel" ou rien
 var _skipped := 0.0
 
 
@@ -240,6 +245,22 @@ func _timers(delta: float) -> void:
     _lift_sound = maxf(0.0, _lift_sound - delta)
     energy = minf(100.0, energy + delta * game.energy_flow(self))
     _calm = maxf(0.0, _calm - delta)
+    _peace += delta
+    _soil_wait -= delta
+    if _soil_wait <= 0.0:
+        _soil_wait = randf_range(0.07, 0.1)
+        soil = game.island.soil(global_position)
+        danger = game.island.hazard(global_position)
+        if danger == "gel":
+            _chill += 1
+            if _chill % 6 == 0:
+                take_damage(2.5, null)
+        else:
+            _chill = 0
+    if soil["heal"] > 0.0 and _peace > 6.0 and health < 100.0 and state == "sol":
+        health = minf(100.0, health + float(soil["heal"]) * delta)
+    if soil["id"] == "sable":
+        wind += game.island.gust(global_position, game.elapsed)
     if not sprinting:
         stamina = minf(STAMINA, stamina + delta)
         spent = spent and stamina < STAMINA
@@ -347,7 +368,7 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
     # Sprint : vers l'avant, sans viser ni tirer, tant qu'il reste du souffle
     var ahead := -global_basis.z.dot(direction)
     sprinting = sprint_wish and not spent and stamina > 0.0 and ahead > 0.45 and use_time < 0.0 and not aiming and _calm <= 0.0 and not guarding()
-    var speed := SPEED
+    var speed: float = SPEED
     if sprinting:
         speed = SPRINT
         stamina -= delta
@@ -360,7 +381,6 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
         speed = 3.0
     elif aiming or guarding():
         speed = 3.5
-    var soil: Dictionary = game.island.soil(global_position)
     speed *= soil["speed"] * (1.2 if veiled() else 1.0)
     var target := direction.limit_length(1.0) * speed + Vector3(wind.x, 0, wind.z)
     var flat := Vector3(velocity.x, 0, velocity.z)
@@ -374,13 +394,13 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
     velocity = Vector3(flat.x, velocity.y - GRAVITY * soil["gravity"] * delta + wind.y * delta * 4.0, flat.z)
     if is_on_floor():
         if jump:
-            velocity.y = JUMP * soil["jump"]
+            velocity.y = JUMP * soil["jump"] * (1.32 if danger == "gel" else 1.0)
             play("saut")
         for pad: Vector3 in game.island.jump_pads:
             if pad.distance_squared_to(global_position) < 2.6:
                 velocity.y = 23.0
                 play("tremplin")
-        if game.island.is_lava(global_position):
+        if game.island.hazard(global_position) == "lave":
             # La lave brûle et projette en l'air : on peut toujours en ressortir
             velocity.y = 21.0
             play("tremplin")
@@ -959,6 +979,7 @@ func take_damage(amount: float, from: Node3D) -> float:
         absorbed = 0.0
     shield -= absorbed
     health -= amount - absorbed
+    _peace = 0.0
     if from:
         model.flinch(from.global_position)
     was_hit(from)

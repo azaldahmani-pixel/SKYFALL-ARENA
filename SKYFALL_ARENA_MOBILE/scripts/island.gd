@@ -1,34 +1,60 @@
 extends Node3D
-# L'île : quatorze régions, bâtiments visitables, îlots volants et décors.
+# L'île : vingt et une régions réparties en treize milieux, îlots volants et décors.
 
 const Kit := preload("res://scripts/kit.gd")
 const Regions := preload("res://scripts/regions.gd")
+const Contrees := preload("res://scripts/contrees.gd")
+const Biomes := preload("res://scripts/biomes.gd")
 
-const RADIUS := 230.0
+const RADIUS := 340.0
 # Côté, en mètres, couvert par l'image de la mini-carte
-const MAP_SIZE := 510.0
+const MAP_SIZE := 740.0
 const WATER := -0.9
 const LAVA := 13.0
+const FORGE_LAVA := -0.75
 const CENTER := Vector2(0, 0)
-const CITY := Vector2(95, -70)
-const FOREST := Vector2(-95, -75)
-const PEAK := Vector2(0, -170)
-const DESERT := Vector2(150, 45)
-const LAKE := Vector2(60, 160)
-const VILLAGE := Vector2(-45, 120)
-const RUINS := Vector2(-150, 30)
-const ARENA := Vector2(75, 68)
-const PARK := Vector2(108, -152)
-const HARBOR := Vector2(196, -40)
-const STATION := Vector2(-74, 42)
-const SWAMP := Vector2(-138, 112)
-const VOLCANO := Vector2(-108, -152)
+const CITY := Vector2(128, -72)
+const FOREST := Vector2(-118, -78)
+const PEAK := Vector2(5, -175)
+const DESERT := Vector2(195, 45)
+const LAKE := Vector2(45, 205)
+const VILLAGE := Vector2(-62, 138)
+const RUINS := Vector2(-195, 25)
+const ARENA := Vector2(95, 88)
+const PARK := Vector2(165, -185)
+const HARBOR := Vector2(304, -62)
+const STATION := Vector2(-88, 45)
+const SWAMP := Vector2(-205, 165)
+const VOLCANO := Vector2(-125, -205)
+const ICE := Vector2(40, -272)
+const FORGE := Vector2(-232, -128)
+const BONES := Vector2(-95, 255)
+const GARDENS := Vector2(165, 215)
+const CANYON := Vector2(260, 118)
+const STORM := Vector2(250, -148)
+const STARS := Vector2(-285, -25)
+# nom : [centre, rayon annoncé, milieu, rayon du milieu]
 const PLACES := {
-    "Tour Zénith": [CENTER, 19.0], "Néo-Cité": [CITY, 34.0], "Bois Brumeux": [FOREST, 36.0], "Pic Givré": [PEAK, 32.0],
-    "Désert Rouge": [DESERT, 34.0], "Lac Miroir": [LAKE, 24.0], "Val Fleuri": [VILLAGE, 28.0], "Ruines Antiques": [RUINS, 26.0],
-    "Arène Céleste": [ARENA, 29.0], "Parc Néon": [PARK, 28.0], "Port des Nuages": [HARBOR, 26.0], "Station Solaire": [STATION, 26.0],
-    "Marais Lumineux": [SWAMP, 28.0], "Volcan Ardent": [VOLCANO, 32.0],
+    "Tour Zénith": [CENTER, 19.0, "prairie", 40.0], "Néo-Cité": [CITY, 34.0, "neon", 52.0], "Bois Brumeux": [FOREST, 36.0, "brume", 62.0], "Pic Givré": [PEAK, 32.0, "givre", 56.0],
+    "Désert Rouge": [DESERT, 34.0, "sable", 60.0], "Lac Miroir": [LAKE, 24.0, "lagon", 52.0], "Val Fleuri": [VILLAGE, 28.0, "prairie", 56.0], "Ruines Antiques": [RUINS, 26.0, "ruines", 60.0],
+    "Arène Céleste": [ARENA, 29.0, "prairie", 46.0], "Parc Néon": [PARK, 28.0, "neon", 50.0], "Port des Nuages": [HARBOR, 26.0, "prairie", 44.0], "Station Solaire": [STATION, 26.0, "prairie", 40.0],
+    "Marais Lumineux": [SWAMP, 28.0, "marais", 72.0], "Volcan Ardent": [VOLCANO, 32.0, "braise", 60.0], "Mer de Glace": [ICE, 40.0, "givre", 76.0], "Forges du Titan": [FORGE, 38.0, "braise", 72.0],
+    "Ossuaire des Géantes": [BONES, 34.0, "os", 70.0], "Jardins Suspendus": [GARDENS, 32.0, "vide", 70.0], "Canyon des Vents": [CANYON, 34.0, "sable", 66.0], "Plaine d'Orage": [STORM, 30.0, "orage", 56.0],
+    "Observatoire": [STARS, 26.0, "nuit", 68.0],
 }
+# Chemins : [départ, arrivée, mètres laissés libres à chaque bout]
+const ROADS := [
+    [CENTER, CITY, 0.0, 0.0], [CITY, HARBOR, 0.0, 0.0], [CITY, PARK, 0.0, 0.0], [PARK, STORM, 0.0, 14.0], [CENTER, PEAK, 0.0, 34.0], [PARK, ICE, 20.0, 42.0],
+    [CENTER, FOREST, 0.0, 0.0], [FOREST, VOLCANO, 0.0, 36.0], [FOREST, FORGE, 20.0, 12.0], [CENTER, STATION, 0.0, 14.0], [STATION, RUINS, 12.0, 14.0], [RUINS, STARS, 14.0, 12.0],
+    [RUINS, SWAMP, 14.0, 10.0], [CENTER, VILLAGE, 0.0, 4.0], [VILLAGE, BONES, 4.0, 22.0], [VILLAGE, LAKE, 4.0, 24.0], [CENTER, ARENA, 0.0, 18.0], [ARENA, DESERT, 18.0, 6.0],
+    [DESERT, CANYON, 10.0, 34.0], [ARENA, GARDENS, 18.0, 16.0], [SWAMP, BONES, 20.0, 30.0], [STORM, HARBOR, 16.0, 12.0],
+]
+# Terrain aplani autour des lieux : [centre, rayon plat, fin de la transition, force]
+const FLATS := [
+    [CENTER, 17.0, 32.0, 1.0], [CITY, 34.0, 48.0, 1.0], [VILLAGE, 25.0, 40.0, 1.0], [RUINS, 22.0, 36.0, 1.0], [LAKE, 24.0, 38.0, 1.0], [ARENA, 29.0, 42.0, 1.0], [PARK, 27.0, 40.0, 1.0],
+    [HARBOR, 28.0, 42.0, 1.0], [STATION, 25.0, 38.0, 0.9], [SWAMP, 26.0, 40.0, 0.7], [FORGE, 40.0, 56.0, 1.0], [ICE, 42.0, 58.0, 1.0], [BONES, 32.0, 50.0, 0.85], [GARDENS, 30.0, 46.0, 0.85],
+    [STORM, 28.0, 44.0, 0.85], [STARS, 24.0, 40.0, 1.0], [CANYON, 34.0, 50.0, 0.9], [DESERT, 26.0, 44.0, 0.6],
+]
 const CELL := 45.0
 const WHITE := Color(0.9, 0.92, 0.95)
 const CYAN := Color(0.25, 0.9, 1.0)
@@ -41,6 +67,8 @@ var jump_pads: Array[Vector3] = []
 var lifts: Array[Dictionary] = []
 var crystals: Array[Vector3] = []
 var relic_spots: Array[Vector3] = []
+# Pylônes qui attirent la foudre
+var rods: Array[Vector3] = []
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
@@ -51,13 +79,35 @@ var _at := Transform3D.IDENTITY
 var _light := false
 var _trunks: Array[Vector4] = []
 var _homes: Array[Vector3] = []   # x, z et rayon des maisons
+var _flames: Array[Transform3D] = []
+var _spinners: Array[Node3D] = []
+var _wind_axis := Vector2.from_angle(0.5)
 
 
-func build(light := false) -> void:
-    _light = light
-    _rng.seed = 11
+const BAKED := "res://assets/ile.scn"
+const LISTS := ["chests", "loot_spots", "jump_pads", "lifts", "crystals", "relic_spots", "rods"]
+
+
+func _init() -> void:
     _noise.seed = 7
     _noise.frequency = 0.018
+
+
+# L'île est fabriquée une fois pour toutes par outils/cuisson.gd ; le jeu ne fait que la charger.
+func build(light := false, fresh := false) -> void:
+    if not fresh and ResourceLoader.exists(BAKED):
+        var scene: Node3D = load(BAKED).instantiate()
+        add_child(scene)
+        for key: String in LISTS:
+            var list: Array = scene.get_meta(key)
+            get(key).assign(list)
+        for node: Node in scene.get_children():
+            if node.has_meta("tour"):
+                _spinners.append(node)
+            if light and node.has_meta("herbe"):
+                node.multimesh.visible_instance_count = int(node.multimesh.instance_count * 0.3)
+        return
+    _rng.seed = 11
     add_child(_body)
     _terrain()
     _water()
@@ -75,11 +125,20 @@ func build(light := false) -> void:
     Regions.station(self)
     Regions.swamp(self)
     Regions.volcano(self)
+    Contrees.ice(self)
+    Contrees.forge(self)
+    Contrees.bones(self)
+    Contrees.gardens(self)
+    Contrees.canyon(self)
+    Contrees.storm(self)
+    Contrees.stars(self)
+    Contrees.wayside(self)
     _islets()
     _roadside()
     _free_loot()
     _flush()
     _wind()
+    _fires()
 
 
 # Écarte le butin tombé dans un tronc ou un rocher.
@@ -115,7 +174,7 @@ func _clear(spot: Vector3) -> bool:
 # ---------- Relief ----------
 
 func edge(a: float) -> float:
-    return RADIUS + sin(a * 3.0) * 5.0 + sin(a * 7.0 + 1.0) * 3.0 + sin(a * 13.0) * 1.5
+    return RADIUS + sin(a * 3.0) * 6.0 + sin(a * 7.0 + 1.0) * 4.0 + sin(a * 13.0) * 2.0 + sin(a * 29.0) * 0.8
 
 
 func _near(p: Vector2, place: Vector2, inner: float, outer: float) -> float:
@@ -124,23 +183,20 @@ func _near(p: Vector2, place: Vector2, inner: float, outer: float) -> float:
 
 func ground(x: float, z: float) -> float:
     var p := Vector2(x, z)
-    var flat := 1.0 - _near(p, CENTER, 17.0, 32.0)
-    flat *= 1.0 - _near(p, CITY, 34.0, 48.0)
-    flat *= 1.0 - _near(p, VILLAGE, 25.0, 40.0)
-    flat *= 1.0 - _near(p, RUINS, 22.0, 36.0)
-    flat *= 1.0 - _near(p, LAKE, 24.0, 38.0)
-    flat *= 1.0 - _near(p, ARENA, 29.0, 42.0)
-    flat *= 1.0 - _near(p, PARK, 27.0, 40.0)
-    flat *= 1.0 - _near(p, HARBOR, 28.0, 42.0)
-    flat *= 1.0 - _near(p, STATION, 25.0, 38.0) * 0.9
-    flat *= 1.0 - _near(p, SWAMP, 26.0, 40.0) * 0.7
-    var h := _noise.get_noise_2d(x, z) * 11.0 * flat
+    var flat := 1.0
+    for q: Array in FLATS:
+        var gap := p.distance_to(q[0])
+        if gap < q[2]:
+            flat *= 1.0 - (1.0 - smoothstep(q[1], q[2], gap)) * q[3]
+    var h := (_noise.get_noise_2d(x, z) * 11.0 + _noise.get_noise_2d(x * 0.36 + 200.0, z * 0.36) * 10.0) * flat
     # Cône du volcan, creusé d'un cratère
     var v := p.distance_to(VOLCANO)
     if v < 36.0:
         h = lerpf(h, 0.0, 1.0 - smoothstep(24.0, 36.0, v)) + 19.0 * (1.0 - smoothstep(9.5, 34.0, v)) + _noise.get_noise_2d(x * 3.0, z * 3.0) * 1.6 * smoothstep(10.0, 16.0, v)
         h -= 7.0 * (1.0 - smoothstep(6.0, 10.5, v))
     var d := p.distance_to(PEAK)
+    if d < 48.0:
+        h *= smoothstep(26.0, 48.0, d) if d > 26.0 else 0.0
     if d < 36.0:
         var rise := pow(1.0 - d / 36.0, 1.25)
         h += rise * 40.0 + _noise.get_noise_2d(x * 3.0, z * 3.0) * 7.0 * rise
@@ -148,19 +204,124 @@ func ground(x: float, z: float) -> float:
         var path := _trail(p)
         h = lerpf(h, minf(27.0, 40.0 * pow(maxf(0.0, 1.0 - path.y / 36.0), 1.25)), 1.0 - smoothstep(3.4, 6.0, path.x))
         h = lerpf(h, 27.0, _near(p, PEAK, 7.0, 11.0))
-    if p.distance_to(DESERT) < 40.0:
-        h += sin(x * 0.24 + z * 0.1) * 0.7 * _near(p, DESERT, 20.0, 40.0)
+    if p.distance_to(DESERT) < 60.0:
+        h += sin(x * 0.24 + z * 0.1) * 0.8 * _near(p, DESERT, 30.0, 60.0)
+    if p.distance_to(BONES) < 60.0:
+        h += (sin(x * 0.17 - z * 0.12) + sin(x * 0.07 + z * 0.21)) * 0.75 * _near(p, BONES, 34.0, 60.0)
+    # Mer de Glace : bassin gelé
+    var sea := p.distance_to(ICE)
+    if sea < 42.0:
+        h -= 2.1 * (1.0 - smoothstep(31.0, 41.0, sea + _noise.get_noise_2d(x * 2.0, z * 2.0) * 5.0))
+    # Forges : douve de lave et quatre rivières
+    if p.distance_to(FORGE) < 46.0:
+        h -= 1.9 * (1.0 - smoothstep(-0.9, 0.7, _channel(p)))
+    # Canyon : deux falaises en terrasses autour d'un couloir sinueux
+    if p.distance_to(CANYON) < 46.0:
+        var c := _gorge(p)
+        var wall := 7.5 * smoothstep(7.0, 9.4, c.x) + 7.5 * smoothstep(13.5, 16.0, c.x)
+        h += wall * (1.0 - smoothstep(23.0, 35.0, c.x)) * (1.0 - smoothstep(24.0, 37.0, absf(c.y)))
     # Le lac et son canal vers le vide
-    var out := LAKE.normalized()
-    var along := clampf((p - LAKE).dot(out), 0.0, 90.0)
-    var canal := p.distance_to(LAKE + out * along)
-    h -= 1.0 * _near(p, LAKE, 14.0, 22.0) + (1.2 * (1.0 - smoothstep(3.0, 7.0, canal)) if along > 10.0 else 0.0)
-    h -= 1.0 * _near(p, LAKE, 8.0, 17.0)
+    if p.distance_to(LAKE) < 170.0:
+        var out := LAKE.normalized()
+        var along := clampf((p - LAKE).dot(out), 0.0, 170.0)
+        var canal := p.distance_to(LAKE + out * along)
+        if along > 10.0:
+            var bed := 1.0 - smoothstep(5.0, 15.0, canal)
+            h = lerpf(h, 0.0, bed) - 2.1 * (1.0 - smoothstep(3.0, 7.5, canal))
+        h -= 1.0 * _near(p, LAKE, 14.0, 22.0) + 1.0 * _near(p, LAKE, 8.0, 17.0)
+        h = maxf(h, -2.4)
     return h
 
 
-func is_lava(pos: Vector3) -> bool:
-    return absf(pos.y - LAVA) < 0.7 and Vector2(pos.x, pos.z).distance_to(VOLCANO) < 9.2
+# Distance au bord d'une coulée de lave des Forges (négative dedans).
+func _channel(p: Vector2) -> float:
+    var q := p - FORGE
+    var r := q.length()
+    var best := absf(r - 17.0) - 2.3
+    if r > 17.0 and r < 41.0:
+        for k in 4:
+            var dir := Vector2.from_angle(PI / 4.0 + k * PI / 2.0 + sin(r * 0.16 + k) * 0.16)
+            var side := absf(q.dot(dir.orthogonal()))
+            if q.dot(dir) > 0.0:
+                best = minf(best, side - 1.7)
+    return best
+
+
+# Couloir du canyon : [distance au milieu du couloir, position le long du couloir]
+func _gorge(p: Vector2) -> Vector2:
+    var q := p - CANYON
+    var along := q.dot(_wind_axis)
+    return Vector2(absf(q.dot(_wind_axis.orthogonal()) + sin(along * 0.11) * 4.5), along)
+
+
+# Milieux présents ici : [principal, voisin, part du principal]
+func biome(p: Vector2) -> Array:
+    var q := p + Vector2(_noise.get_noise_2d(p.x * 1.4, p.y * 1.4), _noise.get_noise_2d(p.x * 1.4 + 400.0, p.y * 1.4)) * 17.0
+    var first := "prairie"
+    var second := "prairie"
+    var best := 0.0
+    var next := 99.0
+    for key: String in PLACES:
+        var row: Array = PLACES[key]
+        var gap: float = q.distance_to(row[0]) - row[3]
+        if gap < best:
+            if row[2] != first:
+                second = first
+                next = best
+            first = row[2]
+            best = gap
+        elif gap < next and row[2] != first:
+            second = row[2]
+            next = gap
+    return [first, second, 0.5 + 0.5 * smoothstep(0.0, 9.0, next - best)]
+
+
+func biome_at(pos: Vector3) -> String:
+    return biome(Vector2(pos.x, pos.z))[0]
+
+
+# Ce que le terrain change pour celui qui s'y trouve.
+func soil(pos: Vector3) -> Dictionary:
+    var id := biome_at(pos)
+    var out := {"id": id, "speed": 1.0, "grip": 1.0, "gravity": 1.0, "jump": 1.0, "heal": 0.0, "energy": 1.0, "dust": Biomes.LIST[id]["sol"][0].lightened(0.15)}
+    var p := Vector2(pos.x, pos.z)
+    match id:
+        "givre":
+            out["grip"] = 0.11 if p.distance_to(ICE) < 42.0 else 0.4
+        "vide":
+            out["gravity"] = 0.4
+            out["jump"] = 1.12
+        "marais":
+            out["speed"] = 0.86 if pos.y < ground(pos.x, pos.z) + 0.6 else 1.0
+        "orage": out["energy"] = 2.5
+        "prairie": out["heal"] = 1.5
+        "neon":
+            var c := p - CITY
+            if maxf(absf(c.x), absf(c.y)) < 31.0 and pos.y < 1.2 and (absf(absf(c.x) - 10.0) < 2.4 or absf(absf(c.y) - 10.0) < 2.4):
+                out["speed"] = 1.35
+    if pos.y < WATER - 0.25 and hazard(pos) != "lave":
+        out["speed"] = 0.62
+    return out
+
+
+# "lave", "gel" ou "" : ce qui blesse à cet endroit.
+func hazard(pos: Vector3) -> String:
+    var p := Vector2(pos.x, pos.z)
+    if absf(pos.y - LAVA) < 0.7 and p.distance_to(VOLCANO) < 9.2:
+        return "lave"
+    if pos.y < FORGE_LAVA + 0.2 and pos.y > -4.0 and p.distance_to(FORGE) < 42.0 and _channel(p) < 0.4:
+        return "lave"
+    if pos.y < WATER - 0.25 and p.distance_to(ICE) < 44.0:
+        return "gel"
+    return ""
+
+
+# Rafales du canyon : trois secondes de vent, quatre d'accalmie.
+func gust(pos: Vector3, time: float) -> Vector3:
+    if pos.y > 26.0 or Vector2(pos.x, pos.z).distance_to(CANYON) > 40.0 or _gorge(Vector2(pos.x, pos.z)).x > 9.5:
+        return Vector3.ZERO
+    var force := smoothstep(0.35, 0.75, sin(time * TAU / 7.0)) * 6.5
+    return Vector3(_wind_axis.x, 0, _wind_axis.y) * force
 
 
 # Sentier en spirale du Pic Givré : [distance au sentier, rayon du sentier à cet endroit]
@@ -180,41 +341,59 @@ func _trail(p: Vector2) -> Vector2:
 
 func _road(p: Vector2) -> float:
     var best := 99.0
-    for place: Vector2 in [CITY, FOREST, DESERT, LAKE, VILLAGE, RUINS, PEAK * 0.8, ARENA, PARK, HARBOR, SWAMP, VOLCANO * 0.82]:
-        var dir := place.normalized()
-        var t := clampf(p.dot(dir), 0.0, place.length())
-        var bend := dir.orthogonal() * sin(t * 0.09) * 4.0
-        best = minf(best, p.distance_to(dir * t + bend))
+    for row: Array in ROADS:
+        var from: Vector2 = row[0]
+        var line: Vector2 = row[1] - from
+        var dir := line.normalized()
+        var t := clampf((p - from).dot(dir), row[2], line.length() - row[3])
+        var reach := minf(t - row[2], line.length() - row[3] - t)
+        var bend := dir.orthogonal() * sin(t * 0.07) * 6.0 * smoothstep(0.0, 20.0, reach)
+        best = minf(best, p.distance_to(from + dir * t + bend))
     return best
 
 
 func _tint(p: Vector2, h: float, slope: float) -> Color:
-    var color := Color(0.33, 0.62, 0.25).lerp(Color(0.5, 0.74, 0.3), _noise.get_noise_2d(p.x * 2.0 + 90.0, p.y * 2.0) * 0.5 + 0.5)
-    color = color.lerp(Color(0.13, 0.4, 0.26), _near(p, FOREST, 26.0, 42.0) * 0.9)
-    color = color.lerp(Color(0.93, 0.66, 0.38), _near(p, DESERT, 28.0, 42.0))
-    color = color.lerp(Color(0.55, 0.62, 0.4), _near(p, RUINS, 14.0, 30.0) * 0.8)
-    color = color.lerp(Color(0.95, 0.86, 0.62), _near(p, LAKE, 20.0, 27.0))
-    color = color.lerp(Color(0.5, 0.79, 0.33), _near(p, VILLAGE, 20.0, 34.0) * 0.7)
+    var here := biome(p)
+    var mottle := clampf(_noise.get_noise_2d(p.x * 2.0 + 90.0, p.y * 2.0) * 0.6 + 0.5, 0.0, 1.0)
+    var a: Dictionary = Biomes.LIST[here[0]]
+    var b: Dictionary = Biomes.LIST[here[1]]
+    var weight: float = here[2]
+    var color: Color = b["sol"][0].lerp(b["sol"][1], mottle).lerp(a["sol"][0].lerp(a["sol"][1], mottle), weight)
+    var rock: Color = b["roche"].lerp(a["roche"], weight)
+    color = color.lerp(Color(0.95, 0.86, 0.62), _near(p, LAKE, 20.0, 29.0))
     color = color.lerp(Color(0.42, 0.72, 0.36), _near(p, ARENA, 26.0, 34.0) * 0.8)
-    color = color.lerp(Color(0.42, 0.4, 0.56), _near(p, PARK, 20.0, 30.0) * 0.7)
     color = color.lerp(Color(0.62, 0.7, 0.58), _near(p, STATION, 18.0, 30.0) * 0.8)
-    color = color.lerp(Color(0.16, 0.36, 0.34), _near(p, SWAMP, 22.0, 36.0))
-    color = color.lerp(Color(0.27, 0.22, 0.26), _near(p, VOLCANO, 27.0, 38.0))
     var road := 1.0 - smoothstep(1.8, 3.0, _road(p))
-    color = color.lerp(Color(0.78, 0.66, 0.48), road * 0.85)
+    var way: Color = {"braise": Color(0.42, 0.34, 0.34), "givre": Color(0.62, 0.7, 0.8), "sable": Color(0.8, 0.52, 0.34), "marais": Color(0.36, 0.34, 0.3), "neon": Color(0.5, 0.5, 0.64), "orage": Color(0.48, 0.48, 0.54), "vide": Color(0.84, 0.68, 0.92), "os": Color(0.86, 0.84, 0.78), "nuit": Color(0.42, 0.5, 0.66)}.get(here[0], Color(0.78, 0.66, 0.48))
+    color = color.lerp(way, road * 0.85)
     color = color.lerp(Color(0.33, 0.36, 0.43), _near(p, CITY, 32.0, 35.0))
     color = color.lerp(Color(0.62, 0.66, 0.74), _near(p, CENTER, 16.0, 18.0))
-    color = color.lerp(Color(0.46, 0.42, 0.46), smoothstep(0.55, 0.85, slope) * (1.0 - _near(p, DESERT, 28.0, 42.0) * 0.85))
-    var snow := _near(p, PEAK, 24.0, 34.0) * smoothstep(3.0, 8.0, h)
+    if p.distance_to(FORGE) < 44.0:
+        color = color.lerp(Color(0.1, 0.07, 0.08), 1.0 - smoothstep(0.4, 2.6, _channel(p)))
+    if p.distance_to(CANYON) < 50.0 or p.distance_to(DESERT) < 60.0:
+        # Strates des falaises
+        rock = [Color(0.72, 0.34, 0.22), Color(0.9, 0.54, 0.32), Color(0.62, 0.28, 0.22), Color(0.95, 0.68, 0.44)][posmod(floori(h * 0.55 + mottle), 4)]
+    color = color.lerp(rock, smoothstep(0.55, 0.9, slope))
     if p.distance_to(PEAK) < 36.0:
-        snow *= 0.25 + 0.75 * smoothstep(1.6, 3.0, _trail(p).x)
-        color = color.lerp(Color(0.7, 0.64, 0.6), 1.0 - smoothstep(1.6, 3.0, _trail(p).x))
-    return color.lerp(Color(0.94, 0.97, 1.0), snow * (1.0 - smoothstep(1.3, 2.4, slope)))
+        color = color.lerp(Color(0.62, 0.64, 0.72), 1.0 - smoothstep(1.6, 3.0, _trail(p).x))
+    return color
+
+
+# Force des motifs du sol : fissures de lave, glace, rides de sable, veines de cristal.
+func _pattern(p: Vector2) -> Vector4:
+    var here := biome(p)
+    var a: Vector4 = Biomes.LIST[here[0]]["motif"]
+    var b: Vector4 = Biomes.LIST[here[1]]["motif"]
+    var out := b.lerp(a, here[2]) * smoothstep(1.4, 3.0, _road(p))
+    out *= 1.0 - maxf(_near(p, CITY, 33.0, 36.0), _near(p, CENTER, 16.0, 19.0))
+    if p.distance_to(PEAK) < 36.0:
+        out *= smoothstep(1.6, 3.0, _trail(p).x)
+    return out
 
 
 func _terrain() -> void:
-    var rings := 112
-    var seg := 300
+    var rings := 150
+    var seg := 396
     var v := PackedVector3Array()
     for r in rings + 1:
         for s in seg:
@@ -223,6 +402,7 @@ func _terrain() -> void:
             v.append(Vector3(p.x, ground(p.x, p.y), p.y))
     var n := PackedVector3Array()
     var c := PackedColorArray()
+    var m: Array[Vector4] = []
     for r in rings + 1:
         for s in seg:
             var along := v[r * seg + (s + 1) % seg] - v[r * seg + (s + seg - 1) % seg]
@@ -233,6 +413,7 @@ func _terrain() -> void:
             n.append(normal)
             var here := v[r * seg + s]
             c.append(_tint(Vector2(here.x, here.z), here.y, sqrt(maxf(0.0, 1.0 - normal.y * normal.y)) / maxf(0.2, normal.y)))
+            m.append(_pattern(Vector2(here.x, here.z)))
     var index := PackedInt32Array()
     var faces := PackedVector3Array()
     # Falaise et roche sous l'île
@@ -249,19 +430,74 @@ func _terrain() -> void:
             v.append(Vector3(cos(a) * d, y, sin(a) * d))
             n.append(Vector3(cos(a), -0.5 if k > 1 else 0.2, sin(a)).normalized())
             var rock := Color(0.5, 0.42, 0.4) if k % 2 == 0 else Color(0.4, 0.33, 0.36)
-            c.append(rock.lerp(Color(0.3, 0.26, 0.42), k / 7.0) if k > 0 else Color(0.42, 0.4, 0.3))
+            var top := _tint(Vector2(cos(a), sin(a)) * edge(a) * 0.99, 0.0, 0.0)
+            c.append(rock.lerp(Color(0.3, 0.26, 0.42), k / 7.0).lerp(top, 0.35 if k < 3 else 0.0) if k > 0 else top.darkened(0.2))
+            m.append(Vector4.ZERO)
     for k in levels.size() - 1:
         for s in seg:
             var a := first + k * seg + s
             var b := first + k * seg + (s + 1) % seg
             index.append_array([a, a + seg, b + seg, a, b + seg, b])
-    var mat := StandardMaterial3D.new()
-    mat.vertex_color_use_as_albedo = true
-    mat.vertex_color_is_srgb = true
-    mat.roughness = 1.0
-    mat.metallic_specular = 0.1
-    mat.albedo_color = Color(0.88, 0.88, 0.88)
-    # Grain peint : casse l'aspect uni du sol
+    var mat := _soil_material()
+    # Un maillage par secteur : ce qui est derrière la caméra n'est pas dessiné
+    _patch(v, n, c, m, index, mat)
+    for k in index:
+        faces.append(v[k])
+    for band: Array in [[0, 38, 4], [38, 76, 8], [76, 113, 12], [113, 150, 18]]:
+        for q in band[2]:
+            var part := PackedInt32Array()
+            for r in range(band[0], band[1]):
+                for s in range(q * seg / band[2], (q + 1) * seg / band[2]):
+                    var a := r * seg + s
+                    var b := r * seg + (s + 1) % seg
+                    part.append_array([a, a + seg, b + seg, a, b + seg, b])
+            _patch(v, n, c, m, part, mat)
+            for k in part:
+                faces.append(v[k])
+    var shape := CollisionShape3D.new()
+    var trimesh := ConcavePolygonShape3D.new()
+    trimesh.set_faces(faces)
+    trimesh.backface_collision = true
+    shape.shape = trimesh
+    _body.add_child(shape)
+
+
+# Sol peint : grain, fissures de lave, craquelures de glace, rides de sable, veines de cristal.
+func _soil_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode diffuse_lambert, specular_schlick_ggx;
+uniform sampler2D grain : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D cells : repeat_enable, filter_linear_mipmap;
+varying vec3 spot;
+varying vec4 zone;
+void vertex() {
+    spot = VERTEX;
+    zone = vec4(UV, UV2);
+}
+void fragment() {
+    vec3 up = abs((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+    vec2 p = up.y > 0.5 ? spot.xz : (up.x > up.z ? spot.zy : spot.xy);
+    float fine = texture(grain, p * 0.11).r;
+    float wide = texture(grain, spot.xz * 0.017).r;
+    vec3 tint = pow(COLOR.rgb, vec3(2.2)) * mix(0.72, 1.12, fine) * mix(0.86, 1.12, wide);
+    float cell = texture(cells, p * 0.045 + (fine - 0.85) * 0.05).r;
+    // Le motif s'efface là où la projection change de face, pour ne montrer aucune couture
+    float seam = smoothstep(0.0, 0.1, abs(up.y - 0.5)) * mix(smoothstep(0.02, 0.2, abs(up.x - up.z)), 1.0, step(0.5, up.y));
+    float crack = (1.0 - smoothstep(0.03, 0.15, cell)) * seam;
+    float heat = zone.x * crack * smoothstep(0.86, 0.94, wide + fine * 0.05);
+    tint *= 1.0 - zone.x * crack * 0.6;
+    tint = mix(tint, mix(tint * vec3(0.6, 0.86, 1.1), vec3(0.9, 0.97, 1.0), crack), zone.y * 0.55);
+    tint *= 1.0 + zone.z * 0.13 * sin(dot(spot.xz, vec2(3.4, 1.3)) + wide * 26.0) * step(0.5, up.y);
+    ALBEDO = tint;
+    EMISSION = heat * vec3(1.0, 0.2, 0.03) * (1.5 + 0.5 * sin(TIME * 1.3 + spot.x * 0.2)) + zone.w * crack * vec3(0.42, 0.2, 0.9) * (0.35 + 0.2 * sin(TIME * 0.9 + spot.z * 0.15));
+    ROUGHNESS = mix(1.0, 0.22, zone.y * (1.0 - crack));
+    SPECULAR = mix(0.1, 0.55, zone.y);
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
     var grain := NoiseTexture2D.new()
     grain.width = 256
     grain.height = 256
@@ -274,35 +510,23 @@ func _terrain() -> void:
     ramp.set_color(0, Color(0.72, 0.74, 0.76))
     ramp.set_color(1, Color(1, 1, 1))
     grain.color_ramp = ramp
-    mat.albedo_texture = grain
-    mat.uv1_triplanar = true
-    mat.uv1_world_triplanar = true
-    mat.uv1_scale = Vector3.ONE * 0.09
-    # Un maillage par secteur : ce qui est derrière la caméra n'est pas dessiné
-    _patch(v, n, c, index, mat)
-    for k in index:
-        faces.append(v[k])
-    var sectors := 12
-    for q in sectors:
-        var part := PackedInt32Array()
-        for r in rings:
-            for s in range(q * seg / sectors, (q + 1) * seg / sectors):
-                var a := r * seg + s
-                var b := r * seg + (s + 1) % seg
-                part.append_array([a, a + seg, b + seg, a, b + seg, b])
-        _patch(v, n, c, part, mat)
-        for k in part:
-            faces.append(v[k])
-    var shape := CollisionShape3D.new()
-    var trimesh := ConcavePolygonShape3D.new()
-    trimesh.set_faces(faces)
-    trimesh.backface_collision = true
-    shape.shape = trimesh
-    _body.add_child(shape)
+    mat.set_shader_parameter("grain", grain)
+    var cells := NoiseTexture2D.new()
+    cells.width = 256
+    cells.height = 256
+    cells.seamless = true
+    var web := FastNoiseLite.new()
+    web.noise_type = FastNoiseLite.TYPE_CELLULAR
+    web.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+    web.frequency = 0.028
+    web.fractal_type = FastNoiseLite.FRACTAL_NONE
+    cells.noise = web
+    mat.set_shader_parameter("cells", cells)
+    return mat
 
 
-# Ne garde que les sommets utilisés par ce morceau.
-func _patch(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, index: PackedInt32Array, mat: Material) -> void:
+# Ne garde que les sommets utilisés par ce morceau, puis prépare ses versions allégées.
+func _patch(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, m: Array[Vector4], index: PackedInt32Array, mat: Material) -> void:
     var used := {}
     var arrays := []
     arrays.resize(Mesh.ARRAY_MAX)
@@ -310,22 +534,28 @@ func _patch(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, i
     var pn := PackedVector3Array()
     var pc := PackedColorArray()
     var pi := PackedInt32Array()
+    var p1 := PackedVector2Array()
+    var p2 := PackedVector2Array()
     for k in index:
         if not used.has(k):
             used[k] = pv.size()
             pv.append(v[k])
             pn.append(n[k])
             pc.append(c[k])
+            p1.append(Vector2(m[k].x, m[k].y))
+            p2.append(Vector2(m[k].z, m[k].w))
         pi.append(used[k])
     arrays[Mesh.ARRAY_VERTEX] = pv
     arrays[Mesh.ARRAY_NORMAL] = pn
     arrays[Mesh.ARRAY_COLOR] = pc
     arrays[Mesh.ARRAY_INDEX] = pi
-    var mesh := ArrayMesh.new()
-    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-    mesh.surface_set_material(0, mat)
+    arrays[Mesh.ARRAY_TEX_UV] = p1
+    arrays[Mesh.ARRAY_TEX_UV2] = p2
+    var source := ImporterMesh.new()
+    source.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mat)
+    source.generate_lods(25.0, 60.0, [])
     var node := MeshInstance3D.new()
-    node.mesh = mesh
+    node.mesh = source.get_mesh()
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(node)
 
@@ -358,6 +588,26 @@ void fragment() {
     lake.material_override = mat
     lake.position = Vector3(LAKE.x, WATER, LAKE.y)
     add_child(lake)
+    # Mer de Glace : eau sombre et froide
+    var cold := mat.duplicate() as ShaderMaterial
+    cold.set_shader_parameter("deep", Color(0.03, 0.17, 0.32))
+    cold.set_shader_parameter("light", Color(0.25, 0.55, 0.72))
+    cold.set_shader_parameter("flow", Vector2(0.008, 0.012))
+    var sea := MeshInstance3D.new()
+    var wide := PlaneMesh.new()
+    wide.size = Vector2(88, 88)
+    sea.mesh = wide
+    sea.material_override = cold
+    sea.position = Vector3(ICE.x, WATER, ICE.y)
+    add_child(sea)
+    # Lave des Forges
+    var magma := MeshInstance3D.new()
+    var pool := PlaneMesh.new()
+    pool.size = Vector2(84, 84)
+    magma.mesh = pool
+    magma.material_override = _lava_material()
+    magma.position = Vector3(FORGE.x, FORGE_LAVA, FORGE.y)
+    add_child(magma)
     var out := LAKE.normalized()
     var stop := edge(out.angle()) + 0.6
     var length := stop - LAKE.length() - 20.0
@@ -384,6 +634,39 @@ void fragment() {
     fall.position = Vector3(out.x * stop, WATER - 45.0, out.y * stop)
     fall.rotation.y = -out.angle() + PI / 2.0
     add_child(fall)
+
+
+func _lava_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform sampler2D cells : repeat_enable, filter_linear_mipmap;
+varying vec3 spot;
+void vertex() { spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+    vec2 p = spot.xz * 0.05;
+    float a = texture(cells, p + vec2(TIME * 0.006, TIME * 0.004)).r;
+    float b = texture(cells, p * 1.7 + vec2(-TIME * 0.009, a * 0.12)).r;
+    float crust = smoothstep(0.12, 0.6, a * 0.7 + b * 0.5);
+    float beat = 0.9 + 0.12 * sin(TIME * 1.4 + spot.x * 0.3 + spot.z * 0.2);
+    ALBEDO = mix(vec3(1.0, 0.5, 0.08) * 1.25, vec3(0.5, 0.045, 0.01), crust) * beat;
+}
+"""
+    var cells := NoiseTexture2D.new()
+    cells.width = 256
+    cells.height = 256
+    cells.seamless = true
+    var web := FastNoiseLite.new()
+    web.noise_type = FastNoiseLite.TYPE_CELLULAR
+    web.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+    web.frequency = 0.03
+    web.fractal_type = FastNoiseLite.FRACTAL_NONE
+    cells.noise = web
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    mat.set_shader_parameter("cells", cells)
+    return mat
 
 
 # ---------- Construction ----------
@@ -622,6 +905,76 @@ void fragment() {
         add_child(node)
 
 
+# Flamme : taille positive, orangée ; négative, feu follet bleuté.
+func flame(local: Vector3, size: float) -> void:
+    _flames.append(Transform3D(Basis.IDENTITY.scaled(Vector3(absf(size), absf(size), size)), _at * local))
+
+
+func _fires() -> void:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+varying float seed;
+varying float cold;
+void vertex() {
+    // Toujours face à la caméra, mais debout
+    vec3 at = MODEL_MATRIX[3].xyz;
+    vec3 way = normalize(vec3(INV_VIEW_MATRIX[3].x - at.x, 0.001, INV_VIEW_MATRIX[3].z - at.z));
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), way));
+    float size = length(MODEL_MATRIX[1].xyz);
+    seed = fract(at.x * 0.37 + at.z * 0.61) * 9.0;
+    cold = INSTANCE_CUSTOM.x;
+    vec3 world = at + (side * VERTEX.x + vec3(0.0, VERTEX.y, 0.0)) * size;
+    POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
+}
+void fragment() {
+    vec2 p = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y);
+    float t = TIME * 2.6 + seed;
+    p.x += (sin(p.y * 6.0 - t * 2.3) * 0.16 + sin(p.y * 11.0 - t * 3.7) * 0.07) * p.y;
+    float body = (1.0 - p.y) * (0.35 + 0.65 * smoothstep(0.0, 0.22, p.y));
+    float heat = clamp((body - abs(p.x) * 1.05) * 2.6 + 0.14 * sin(t * 4.0 + p.y * 9.0), 0.0, 1.0);
+    vec3 hot = mix(vec3(0.95, 0.2, 0.02), mix(vec3(1.0, 0.6, 0.1), vec3(1.0, 0.95, 0.7), smoothstep(0.55, 1.0, heat)), smoothstep(0.1, 0.6, heat));
+    vec3 ghost = mix(vec3(0.05, 0.5, 0.6), vec3(0.8, 1.0, 1.0), heat);
+    ALBEDO = mix(hot, ghost, cold) * 1.2;
+    ALPHA = smoothstep(0.04, 0.4, heat);
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    var sheet := QuadMesh.new()
+    sheet.size = Vector2(1.5, 2.2)
+    sheet.center_offset = Vector3(0, 1.0, 0)
+    sheet.material = mat
+    var multi := MultiMesh.new()
+    multi.transform_format = MultiMesh.TRANSFORM_3D
+    multi.use_custom_data = true
+    multi.mesh = sheet
+    multi.instance_count = _flames.size()
+    for k in _flames.size():
+        var xf := _flames[k]
+        var ghost := xf.basis.z.z < 0.0
+        xf.basis = Basis.IDENTITY.scaled(Vector3.ONE * xf.basis.y.y)
+        multi.set_instance_transform(k, xf)
+        multi.set_instance_custom_data(k, Color(1.0 if ghost else 0.0, 0, 0, 0))
+    var node := MultiMeshInstance3D.new()
+    node.multimesh = multi
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(node)
+
+
+# Pièce qui tourne sans fin : « turn » en radians par seconde, autour de ses propres axes.
+func spinner(kit: Kit, pos: Vector3, tilt: Vector3, turn: Vector3) -> void:
+    var node := MeshInstance3D.new()
+    node.mesh = kit.commit()
+    node.position = pos
+    node.rotation = tilt
+    node.visibility_range_end = 260.0
+    node.set_meta("tour", turn)
+    add_child(node)
+    _spinners.append(node)
+
+
 func _pad(x: float, y: float, z: float) -> void:
     place(x, y, z)
     jump_pads.append(Vector3(x, y, z))
@@ -731,6 +1084,18 @@ func _city() -> void:
             prop("lampadaire", CITY.x + t, 0.1, CITY.y + side + 2.6, PI / 2.0)
         for i in 3:
             car(CITY.x + side + (1.4 if i % 2 == 0 else -1.4), CITY.y - 21.0 + i * 19.0 + side * 0.4, 0.0 if i % 2 == 0 else PI, i + int(side))
+    # Chevrons lumineux : ces rues font courir plus vite
+    for side: float in [-10.0, 10.0]:
+        for i in 7:
+            var t := -25.5 + i * 8.5
+            for turned in 2:
+                place(CITY.x + (t if turned else side), 0.0, CITY.y + (side if turned else t), PI / 2.0 if turned else 0.0)
+                for s: float in [-1.0, 1.0]:
+                    for row in 2:
+                        var kit := _kit()
+                        kit.xf = _at * Transform3D(Basis(Vector3.UP, s * 0.8), Vector3(s * 0.55, 0.035, row * 0.7 - 0.4))
+                        kit.box(Vector3.ZERO, Vector3(1.5, 0.03, 0.22), CYAN if side > 0.0 else PINK, 0.0, Kit.GLOW)
+                        kit.xf = _at
     for p: Vector2 in [Vector2(-10, -10), Vector2(10, 10)]:
         _pad(CITY.x + p.x, 0.1, CITY.y + p.y)
     for p: Vector2 in [Vector2(29, 27), Vector2(-29, 24), Vector2(27, -29)]:
@@ -848,7 +1213,7 @@ func _forest() -> void:
     for i in 46:
         var p := _in_disc(FOREST, 35.0)
         prop(["champignon", "buisson", "rocher", "fougere"][i % 4], p.x, ground(p.x, p.y), p.y, i * 2.1, _rng.randf_range(0.7, 1.4))
-    for q: Array in [[-14.0, 6.0, 0.6], [13.0, -12.0, -0.9], [4.0, 20.0, 2.6]]:
+    for q: Array in [[-14.0, 6.0, 0.6], [13.0, -12.0, -0.9], [4.0, 20.0, -1.5]]:
         house(FOREST.x + q[0], FOREST.y + q[1], q[2], 8.4, 7.4, 1, Color(0.5, 0.34, 0.22), Color(0.22, 0.42, 0.33), Color(0.32, 0.2, 0.13))
     # Tour de guet
     var x := FOREST.x + 2.0
@@ -1026,8 +1391,9 @@ func _village() -> void:
     sails.mesh = sail.commit()
     sails.position = _at * Vector3(0, 9.0, 2.75)
     sails.rotation.y = PI
-    sails.name = "Ailes"
+    sails.set_meta("tour", Vector3(0, 0, 0.5))
     add_child(sails)
+    _spinners.append(sails)
     # Puits, champs, clôtures, cerisiers
     place(VILLAGE.x, ground(VILLAGE.x, VILLAGE.y), VILLAGE.y)
     kit = _kit()
@@ -1111,13 +1477,16 @@ func _column(pos: Vector3, height: float, color: Color) -> void:
 
 # Îlots volants autour de l'île, accessibles au grappin ou en planeur.
 func _islets() -> void:
-    var list := [[-36.0, 16.0, 17.0, 6.5], [30.0, 26.0, 21.0, 7.0], [-40.0, -30.0, 25.0, 5.5], [50.0, -118.0, 24.0, 6.5], [-92.0, 88.0, 20.0, 6.5], [38.0, -34.0, 27.0, 5.0], [-52.0, -128.0, 19.0, 6.0], [118.0, 100.0, 22.0, 7.0], [8.0, 108.0, 18.0, 6.0], [150.0, -96.0, 23.0, 6.5], [-160.0, -60.0, 21.0, 7.0], [112.0, -6.0, 19.0, 6.0]]
+    var list := [[-36.0, 16.0, 17.0, 6.5], [32.0, 30.0, 21.0, 7.0], [-44.0, -34.0, 25.0, 5.5], [62.0, -150.0, 24.0, 6.5], [-118.0, 100.0, 20.0, 6.5], [44.0, -40.0, 27.0, 5.0], [-66.0, -168.0, 22.0, 6.0], [150.0, 78.0, 24.0, 7.0], [2.0, 92.0, 18.0, 6.0], [205.0, -100.0, 23.0, 6.5], [-172.0, -90.0, 21.0, 7.0], [150.0, -10.0, 19.0, 6.0], [-152.0, 118.0, 20.0, 6.0], [-248.0, 92.0, 21.0, 6.5], [-10.0, 262.0, 19.0, 6.5], [232.0, 172.0, 24.0, 7.0], [112.0, -242.0, 22.0, 6.0], [-196.0, -204.0, 24.0, 6.5], [102.0, 138.0, 20.0, 6.0], [-272.0, -72.0, 24.0, 6.0], [250.0, -20.0, 20.0, 6.5], [-150.0, 285.0, 22.0, 6.0]]
     for i in list.size():
         var q: Array = list[i]
         var r: float = q[3]
         place(q[0], q[2], q[1], i * 1.3)
         var kit := _kit()
-        var grass := Color(0.45, 0.74, 0.32) if i % 2 == 0 else Color(0.95, 0.62, 0.78)
+        var where := biome(Vector2(q[0], q[1]))[0] as String
+        var grass: Color = Biomes.LIST[where]["sol"][1]
+        if where == "prairie" and i % 2:
+            grass = Color(0.95, 0.62, 0.78)
         kit.loft([
             [Vector3(0, -r * 1.35, 0), 0.05, 0.05, Color(0.35, 0.3, 0.45)], [Vector3(0.4, -r * 0.95, 0.2), r * 0.3, r * 0.26, Color(0.4, 0.34, 0.42)],
             [Vector3(0.2, -r * 0.5, 0), r * 0.62, r * 0.58, Color(0.5, 0.42, 0.42)], [Vector3(0, -0.8, 0), r * 0.94, r * 0.92, Color(0.55, 0.46, 0.42)],
@@ -1133,41 +1502,83 @@ func _islets() -> void:
         var low := ground(foot.x, foot.y)
         place(foot.x, low + 0.1, foot.y)
         _lift(Vector3.ZERO, q[2] - low + 2.4)
-        prop("cerisier" if i % 2 else "rond", q[0] - r * 0.45, q[2] - 0.1, q[1] + r * 0.3, i, 1.0)
+        prop(_tree(where, i), q[0] - r * 0.45, q[2] - 0.1, q[1] + r * 0.3, i, 1.0)
         prop("cristal", q[0] + r * 0.4, q[2], q[1] - r * 0.5, i, 1.1)
-    for q: Vector2 in [Vector2(-34, 2), Vector2(38, 6), Vector2(20, -100), Vector2(-100, -20), Vector2(130, -10), Vector2(10, 70), Vector2(-120, 70), Vector2(150, 110)]:
+    for q: Vector2 in [Vector2(-34, 2), Vector2(38, 6), Vector2(24, -124), Vector2(-138, -28), Vector2(172, -14), Vector2(12, 74), Vector2(-150, 78), Vector2(178, 140), Vector2(-62, -232), Vector2(94, -212), Vector2(-250, -178), Vector2(-250, 214), Vector2(-20, 292), Vector2(96, 254), Vector2(238, 62), Vector2(292, 40), Vector2(206, -224), Vector2(-296, 60), Vector2(-60, 66), Vector2(66, -88)]:
         _pad(q.x, ground(q.x, q.y) + 0.15, q.y)
 
 
+# Arbre typique d'un milieu.
+func _tree(where: String, k: int) -> String:
+    var list: Array = {"prairie": ["rond", "cerisier", "pin", "rond"], "braise": ["arbre_mort", "basalte"], "givre": ["sapin_neige", "pic_glace", "sapin_neige"], "sable": ["cactus", "rocher_rouge", "cactus"], "marais": ["saule", "champignon_geant", "saule"],
+        "brume": ["pin", "geant", "pin", "pin"], "neon": ["rond", "lampadaire", "cerisier"], "orage": ["arbre_mort", "rocher", "arbre_mort"], "vide": ["arbre_cristal", "cristal", "arbre_cristal"], "lagon": ["palmier", "palmier", "rond"], "os": ["defense", "arbre_mort", "rocher"],
+        "ruines": ["automne", "automne", "rocher"], "nuit": ["pin", "cristal", "pin", "arbre_cristal"]}[where]
+    return list[k % list.size()]
+
+
 func _roadside() -> void:
-    for i in 520:
-        var a := _rng.randf() * TAU
-        var p := Vector2.from_angle(a) * sqrt(_rng.randf_range(0.01, 0.92)) * 224.0
-        var free := _road(p) > 4.5
+    var spots: Array[Vector3] = []
+    for home in _homes:
+        spots.append(Vector3(home.x, home.y, home.z + 2.0))
+    for pad in jump_pads:
+        spots.append(Vector3(pad.x, pad.z, 5.0))
+    for lift in lifts:
+        spots.append(Vector3(lift["pos"].x, lift["pos"].z, 4.0))
+    for chest in chests:
+        spots.append(Vector3(chest.origin.x, chest.origin.z, 2.5))
+    for relic in relic_spots:
+        spots.append(Vector3(relic.x, relic.z, 6.0))
+    for flame_at in _flames:
+        spots.append(Vector3(flame_at.origin.x, flame_at.origin.z, 3.0))
+    for i in 1500:
+        var p := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf_range(0.004, 0.94)) * 332.0
+        var size := _rng.randf_range(0.8, 1.3)
+        var free := _road(p) > 4.5 and p.distance_to(ICE) > 46.0 and absf(ground(p.x + 1.0, p.y) - ground(p.x - 1.0, p.y)) + absf(ground(p.x, p.y + 1.0) - ground(p.x, p.y - 1.0)) < 2.2 and ground(p.x, p.y) > -0.7
         for key: String in PLACES:
             if p.distance_to(PLACES[key][0]) < PLACES[key][1] + 3.0:
                 free = false
-        for pad in jump_pads:
-            if p.distance_to(Vector2(pad.x, pad.z)) < 5.0:
+        for spot in spots:
+            if p.distance_to(Vector2(spot.x, spot.y)) < spot.z:
                 free = false
-        for lift in lifts:
-            if p.distance_to(Vector2(lift["pos"].x, lift["pos"].z)) < 4.0:
-                free = false
+                break
         if not free:
             continue
-        var kind: String = ["rond", "pin", "buisson", "rocher", "cerisier", "rond", "buisson", "fleurs"][i % 8]
-        prop(kind, p.x, ground(p.x, p.y) - 0.1, p.y, i, _rng.randf_range(0.8, 1.3))
-        if i % 13 == 0:
-            place(p.x + 2.2, ground(p.x + 2.2, p.y), p.y)
+        var where: String = biome(p)[0]
+        var kind := _tree(where, i / 3)
+        if i % 3 == 2:
+            kind = {"prairie": ["buisson", "rocher", "fleurs"], "braise": ["roche_noire", "basalte", "roche_noire"], "givre": ["rocher_gele", "pic_glace", "rocher_gele"], "sable": ["rocher_rouge", "herbe_seche", "rocher_rouge"], "marais": ["champignon", "fougere", "champignon"],
+                "brume": ["fougere", "champignon", "rocher"], "neon": ["buisson", "buisson", "rocher"], "orage": ["rocher", "roche_noire", "herbe_seche"], "vide": ["cristal", "herbe_violette", "cristal"], "lagon": ["buisson", "fleurs", "rocher"], "os": ["rocher", "defense", "herbe_seche"],
+                "ruines": ["buisson_roux", "colonne", "rocher"], "nuit": ["cristal", "rocher", "fougere"]}[where][(i / 3) % 3]
+        prop(kind, p.x, ground(p.x, p.y) - 0.1, p.y, i, size)
+        if i % 17 == 0 and absf(ground(p.x + 3.4, p.y) - ground(p.x, p.y)) + absf(ground(p.x + 2.4, p.y + 1.5) - ground(p.x + 2.4, p.y - 1.5)) < 1.8:
+            place(p.x + 2.4, ground(p.x + 2.4, p.y), p.y)
             _loot(Vector3.ZERO)
-    var grass := 700 if _light else 3600
-    for i in grass:
-        var p := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * 224.0
-        if _road(p) > 3.2 and p.distance_to(CITY) > 37.0 and p.distance_to(DESERT) > 38.0 and p.distance_to(LAKE) > 27.0 and p.length() > 19.0 and p.distance_to(PEAK) > 30.0 and p.distance_to(ARENA) > 29.0 and p.distance_to(HARBOR) > 38.0 and p.distance_to(VOLCANO) > 36.0:
-            prop("herbe" if i % 9 else "fleurs", p.x, ground(p.x, p.y) - 0.02, p.y, i, _rng.randf_range(0.7, 1.4))
-    for name_place: Vector2 in [CITY, FOREST, DESERT, VILLAGE, RUINS, ARENA, PARK, HARBOR, SWAMP]:
-        var p := name_place * 0.5 + name_place.normalized().orthogonal() * 6.0
-        prop("lampadaire", p.x, ground(p.x, p.y), p.y, p.angle())
+    var blade := {"prairie": "herbe", "brume": "fougere", "marais": "roseau", "ruines": "herbe_doree", "vide": "herbe_violette", "nuit": "herbe_bleue", "sable": "herbe_seche", "os": "herbe_seche", "lagon": "herbe", "orage": "herbe_seche", "neon": "herbe_violette"}
+    var bare := [[CITY, 37.0], [CENTER, 19.0], [ARENA, 29.0], [HARBOR, 38.0], [LAKE, 28.0], [ICE, 60.0], [CANYON, 30.0], [FORGE, 46.0]]
+    for i in 7500:
+        var p := Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * 332.0
+        var size := _rng.randf_range(0.7, 1.4)
+        var where: String = biome(p)[0]
+        if not blade.has(where) or _road(p) < 3.2 or (where in ["sable", "os", "orage", "neon"] and i % 4):
+            continue
+        var free := ground(p.x, p.y) > -0.6
+        for q: Array in bare:
+            if p.distance_to(q[0]) < q[1]:
+                free = false
+        for home in _homes:
+            if p.distance_to(Vector2(home.x, home.y)) < home.z - 0.5:
+                free = false
+                break
+        if free:
+            prop("fleurs" if where == "prairie" and i % 8 == 0 else blade[where], p.x, ground(p.x, p.y) - 0.02, p.y, i, size)
+    # Bornes lumineuses le long des chemins
+    for row: Array in ROADS:
+        var from: Vector2 = row[0]
+        var way: Vector2 = row[1] - from
+        for t: float in [0.42, 0.62]:
+            var p := from + way * t + way.normalized().orthogonal() * 8.0
+            if _road(p) > 3.0 and _road(p) < 14.0 and Contrees._open(self, p, 4.0) and ground(p.x, p.y) > -0.6:
+                prop("lampadaire", p.x, ground(p.x, p.y), p.y, p.angle())
 
 
 func _in_disc(center: Vector2, radius: float) -> Vector2:
@@ -1177,7 +1588,7 @@ func _in_disc(center: Vector2, radius: float) -> Vector2:
 # Point au hasard sur une pente douce : le butin reste atteignable à pied.
 func _calm(center: Vector2, radius: float) -> Vector2:
     var p := _in_disc(center, radius)
-    for i in 40:
+    for i in 160:
         var h := ground(p.x, p.y)
         var rise := maxf(absf(ground(p.x + 1.5, p.y) - ground(p.x - 1.5, p.y)), absf(ground(p.x, p.y + 1.5) - ground(p.x, p.y - 1.5)))
         var free := p.distance_to(PEAK) > 36.0 or _trail(p).x < 1.6 or _trail(p).x > 7.5
@@ -1214,12 +1625,12 @@ func prop(kind: String, x: float, y: float, z: float, angle := 0.0, size := 1.0)
     _props[key].append(Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * size), Vector3(x, y, z)))
     if kind == "cristal":
         crystals.append(Vector3(x, y, z))
-    var trunk: Array = {"pin": [0.3, 5.0], "sapin_neige": [0.3, 5.0], "rond": [0.32, 4.0], "geant": [1.1, 14.0], "cerisier": [0.3, 3.6], "palmier": [0.25, 5.0], "cactus": [0.4, 3.0], "rocher": [0.9, 1.2], "rocher_rouge": [0.9, 1.2], "roche_noire": [0.9, 1.2], "cristal": [0.6, 2.4], "lampadaire": [0.15, 5.0], "parasol": [0.1, 2.6], "banc": [0.5, 0.5]}.get(kind, [])
+    var trunk: Array = {"arbre_mort": [0.3, 4.0], "basalte": [1.15, 2.6], "pic_glace": [0.75, 2.6], "saule": [0.4, 4.0], "arbre_cristal": [0.3, 4.0], "defense": [0.35, 3.0], "automne": [0.32, 4.0], "colonne": [0.55, 2.2], "rocher_gele": [0.9, 1.2], "champignon_geant": [0.35, 3.4], "pin": [0.3, 5.0], "sapin_neige": [0.3, 5.0], "rond": [0.32, 4.0], "geant": [1.1, 14.0], "cerisier": [0.3, 3.6], "palmier": [0.25, 5.0], "cactus": [0.4, 3.0], "rocher": [0.9, 1.2], "rocher_rouge": [0.9, 1.2], "roche_noire": [0.9, 1.2], "cristal": [0.6, 2.4], "lampadaire": [0.15, 5.0], "parasol": [0.1, 2.6], "banc": [0.5, 0.5]}.get(kind, [])
     if trunk.size() > 0:
         _trunks.append(Vector4(x, y, z, trunk[0] * size))
         place(x, y, z, angle)
         _pillar(Vector3(0, trunk[1] * size / 2.0, 0), trunk[0] * size, trunk[1] * size)
-    if kind in ["rond", "geant", "cerisier"]:
+    if kind in ["rond", "geant", "cerisier", "automne", "saule"]:
         # Feuillage solide pour s'y accrocher au grappin et s'y percher
         var shape := CollisionShape3D.new()
         var form := SphereShape3D.new()
@@ -1245,11 +1656,20 @@ func _prop_mesh(kind: String) -> ArrayMesh:
                     for j in range(2, 5):
                         rings[j][3] = Color(0.93, 0.97, 1.0)
                 kit.loft(rings, 11)
-        "rond", "cerisier", "geant":
+        "rond", "cerisier", "geant", "automne", "saule":
             var s := 3.3 if kind == "geant" else 1.0
             var leaf := Color(0.26, 0.6, 0.24) if kind == "rond" else Color(1.0, 0.6, 0.76)
             if kind == "geant":
                 leaf = Color(0.16, 0.47, 0.33)
+            elif kind == "automne":
+                leaf = Color(0.9, 0.46, 0.14)
+            elif kind == "saule":
+                leaf = Color(0.14, 0.42, 0.4)
+                for k in 13:
+                    var a := k * TAU / 13.0
+                    var d := Vector3(cos(a), 0, sin(a))
+                    var hang := 1.3 + 0.9 * absf(sin(k * 2.7))
+                    kit.tube([d * 1.5 + Vector3(0, 4.6, 0), d * 2.1 + Vector3(0, 4.2, 0), d * 2.3 + Vector3(0, 4.2 - hang * 0.6, 0), d * 2.25 + Vector3(0, 4.2 - hang * 1.3, 0)], [0.3, 0.26, 0.18, 0.02], leaf.lightened(0.05 * (k % 3)), 5, Kit.MATTE, 0.35, Color(0.3, 0.75, 0.62))
             kit.tube([Vector3(0, -0.4, 0), Vector3(0.05 * s, 1.4 * s, 0), Vector3(-0.05 * s, 2.8 * s, 0.05), Vector3(0, 4.2 * s, 0)], [0.42 * s, 0.27 * s, 0.22 * s, 0.1 * s], bark, 9)
             for k in 4:
                 var a := k * 1.7
@@ -1276,8 +1696,70 @@ func _prop_mesh(kind: String) -> ArrayMesh:
             kit.tube([Vector3(0.2, 1.2, 0), Vector3(1.0, 1.3, 0), Vector3(1.1, 1.8, 0), Vector3(1.1, 2.5, 0), Vector3(1.1, 2.65, 0)], [0.24, 0.24, 0.25, 0.22, 0.08], green.lightened(0.06), 8)
             kit.tube([Vector3(-0.2, 1.7, 0), Vector3(-0.85, 1.8, 0), Vector3(-0.92, 2.2, 0), Vector3(-0.92, 2.7, 0), Vector3(-0.92, 2.85, 0)], [0.2, 0.2, 0.21, 0.18, 0.06], green, 8)
             kit.ball(Vector3(0, 3.25, 0), Vector3(0.18, 0.13, 0.18), Color(1, 0.4, 0.6), 8, 6)
-        "rocher", "rocher_rouge", "roche_noire":
-            var c := {"rocher": Color(0.55, 0.55, 0.6), "rocher_rouge": Color(0.8, 0.42, 0.27), "roche_noire": Color(0.24, 0.2, 0.26)}[kind] as Color
+        "arbre_mort":
+            var burnt := Color(0.2, 0.17, 0.19)
+            kit.tube([Vector3(0, -0.4, 0), Vector3(0.1, 1.5, 0.05), Vector3(-0.15, 3.0, 0), Vector3(0.2, 4.6, 0.1)], [0.42, 0.3, 0.22, 0.05], burnt, 8)
+            for k in 6:
+                var a := k * 1.9
+                var y := 1.7 + k * 0.45
+                var d := Vector3(cos(a), 0, sin(a))
+                var out := 1.5 - k * 0.12
+                kit.tube([Vector3(0, y, 0), d * out * 0.55 + Vector3(0, y + 0.5, 0), d * out + Vector3(0, y + 0.45 + 0.5 * (k % 2), 0)], [0.13, 0.08, 0.015], burnt.lightened(0.05), 5)
+                kit.tube([d * out * 0.55 + Vector3(0, y + 0.5, 0), d.rotated(Vector3.UP, 0.7) * out * 0.8 + Vector3(0, y + 1.0, 0)], [0.06, 0.01], burnt.lightened(0.05), 4)
+        "basalte":
+            for k in 9:
+                var a := k * 2.4
+                var d := Vector3(cos(a), 0, sin(a)) * (0.0 if k == 0 else 0.62 + 0.28 * (k % 2))
+                var tall := 2.9 - d.length() * 1.5 + 0.5 * sin(k * 3.1)
+                var c := Color(0.25, 0.21, 0.27).lightened(0.05 * (k % 3))
+                kit.loft([[d + Vector3(0, -0.4, 0), 0.4, 0.4, c.darkened(0.25)], [d + Vector3(0, tall - 0.06, 0), 0.38, 0.38, c], [d + Vector3(0, tall, 0), 0.33, 0.33, c.lightened(0.14)]], 6)
+        "pic_glace":
+            for k in 5:
+                var a := k * 1.45
+                var d := Vector3(cos(a), 0, sin(a)) * (0.0 if k == 0 else 0.6)
+                var tall := 3.5 - k * 0.52
+                var c := Color(0.55, 0.8, 1.0).lerp(Color(0.86, 0.95, 1.0), (k % 3) * 0.4)
+                kit.loft([[d + Vector3(0, -0.3, 0), 0.52, 0.46, c.darkened(0.2)], [d * 1.35 + Vector3(0, tall * 0.55, 0), 0.4, 0.36, c], [d * 1.8 + Vector3(0, tall, 0), 0.015, 0.015, Color.WHITE]], 6)
+        "arbre_cristal":
+            var trunk := Color(0.5, 0.36, 0.66)
+            kit.tube([Vector3(0, -0.4, 0), Vector3(0.12, 1.4, 0), Vector3(-0.1, 2.9, 0.05), Vector3(0, 4.3, 0)], [0.4, 0.25, 0.19, 0.07], trunk, 7)
+            for k in 9:
+                var a := k * 2.4
+                var y := 2.5 + k * 0.24
+                var d := Vector3(cos(a), 0, sin(a))
+                var tip := d * (1.6 - k * 0.09) + Vector3(0, y + 0.6, 0)
+                kit.tube([Vector3(0, y, 0), tip], [0.09, 0.05], trunk, 5)
+                var tint := Color(0.95, 0.55, 0.9).lerp(Color(0.6, 0.6, 1.0), fmod(k * 0.37, 1.0))
+                kit.loft([[tip - Vector3(0, 0.45, 0), 0.02, 0.02, tint.darkened(0.2)], [tip + Vector3(0, 0.05, 0), 0.34, 0.34, tint], [tip + d * 0.1 + Vector3(0, 0.85, 0), 0.01, 0.01, Color.WHITE]], 5, Vector3.RIGHT, Vector3.BACK, Kit.GLOW if k % 3 == 0 else Kit.MATTE)
+        "defense":
+            for k in 3:
+                var a := k * 2.2
+                var tall := 3.3 - k * 0.8
+                var d := Vector3(cos(a), 0, sin(a))
+                kit.tube([d * 0.35 + Vector3(0, -0.4, 0), d * 0.75 + Vector3(0, tall * 0.5, 0), d * 0.5 + Vector3(0, tall * 0.85, 0), d * -0.2 + Vector3(0, tall, 0)], [0.34, 0.28, 0.16, 0.02], Color(0.9, 0.87, 0.78).darkened(0.05 * k), 7)
+        "colonne":
+            var stone := Color(0.8, 0.74, 0.62)
+            kit.box(Vector3(0, 0.1, 0), Vector3(1.35, 0.4, 1.35), stone.darkened(0.1), 0.06)
+            kit.lathe(Vector3(0, 0.3, 0), Vector3.UP, [[0, 0.56], [0.18, 0.48], [1.9, 0.43], [2.05, 0.3], [1.95, 0.0]], stone, 11)
+            kit.lathe(Vector3(0.9, 0.32, 0.9), Vector3(1, 0.05, 0.4).normalized(), [[0, 0.0], [0, 0.42], [1.7, 0.4], [1.7, 0.0]], stone.darkened(0.06), 11)
+        "champignon_geant":
+            kit.tube([Vector3(0, -0.3, 0), Vector3(0.15, 1.7, 0), Vector3(0, 3.4, 0)], [0.36, 0.24, 0.28], Color(0.86, 0.9, 0.84), 9)
+            kit.lathe(Vector3(0, 3.1, 0), Vector3.UP, [[0.16, 0.25], [0.0, 1.55], [0.28, 1.6], [0.72, 1.2], [1.02, 0.6], [1.1, 0.0]], Color(0.5, 0.3, 0.75), 16)
+            kit.lathe(Vector3(0, 3.09, 0), Vector3.UP, [[0.15, 0.3], [0.0, 1.48]], Color(0.55, 1.0, 0.85), 16, Kit.GLOW)
+            for k in 5:
+                kit.ball(Vector3(cos(k * 1.3) * 0.95, 3.88, sin(k * 1.3) * 0.95), Vector3(0.2, 0.08, 0.2), Color(0.7, 1.0, 0.9), 7, 4, Kit.GLOW)
+        "herbe_doree", "herbe_violette", "herbe_bleue", "herbe_seche", "roseau":
+            var c: Array = {"herbe_doree": [Color(0.66, 0.5, 0.18), Color(0.96, 0.76, 0.32)], "herbe_violette": [Color(0.46, 0.28, 0.66), Color(0.95, 0.62, 0.95)], "herbe_bleue": [Color(0.14, 0.32, 0.46), Color(0.45, 0.8, 0.95)], "herbe_seche": [Color(0.55, 0.46, 0.3), Color(0.84, 0.74, 0.5)], "roseau": [Color(0.16, 0.38, 0.34), Color(0.42, 0.72, 0.55)]}[kind]
+            var tall := 1.9 if kind == "roseau" else 1.0
+            for k in 5:
+                var a := k * 1.3
+                var d := Vector3(cos(a), 0, sin(a))
+                kit.tube([d * 0.08, d * 0.16 + Vector3(0, 0.3 * tall, 0), d * (0.34 if tall < 1.5 else 0.24) + Vector3(0, 0.52 * tall, 0)], [0.045, 0.035, 0.002], c[0], 3, Kit.MATTE, 0.4, c[1])
+            if kind == "roseau":
+                kit.tube([Vector3(0.05, 0, 0.05), Vector3(0.07, 1.25, 0.05)], [0.014, 0.012], c[0], 3)
+                kit.ball(Vector3(0.07, 1.3, 0.05), Vector3(0.045, 0.16, 0.045), Color(0.46, 0.3, 0.2), 6, 4)
+        "rocher", "rocher_rouge", "roche_noire", "rocher_gele":
+            var c := {"rocher_gele": Color(0.66, 0.8, 0.94), "rocher": Color(0.55, 0.55, 0.6), "rocher_rouge": Color(0.8, 0.42, 0.27), "roche_noire": Color(0.24, 0.2, 0.26)}[kind] as Color
             kit.loft([[Vector3(0, -0.3, 0), 0.9, 0.75, c.darkened(0.2)], [Vector3(0.05, 0.3, 0), 1.05, 0.85, c], [Vector3(0.1, 0.85, 0.05), 0.8, 0.62, c.lightened(0.08)], [Vector3(0.15, 1.15, 0), 0.4, 0.32, c.lightened(0.16)]], 7)
             kit.loft([[Vector3(0.9, -0.3, 0.5), 0.5, 0.45, c.darkened(0.2)], [Vector3(0.9, 0.25, 0.5), 0.45, 0.4, c], [Vector3(0.92, 0.5, 0.5), 0.2, 0.18, c.lightened(0.1)]], 6)
         "cristal":
@@ -1287,9 +1769,9 @@ func _prop_mesh(kind: String) -> ArrayMesh:
                 var tall := 2.5 - k * 0.32
                 var tint := Color(0.45, 0.85, 1.0).lerp(Color(0.75, 0.5, 1.0), k / 4.0)
                 kit.loft([[d, 0.2, 0.2, tint.darkened(0.3)], [d * 2.0 + Vector3(0, tall * 0.7, 0), 0.28, 0.28, tint], [d * 2.6 + Vector3(0, tall, 0), 0.01, 0.01, Color.WHITE]], 6, Vector3.RIGHT, Vector3.BACK, Kit.GLOW if k % 2 == 0 else Kit.METAL)
-        "buisson":
+        "buisson", "buisson_roux":
             for q: Array in [[0.0, 0.45, 0.0, 0.7], [0.6, 0.35, 0.2, 0.5], [-0.55, 0.35, -0.1, 0.52], [0.1, 0.35, -0.5, 0.48]]:
-                kit.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.8, q[3]), Color(0.24, 0.55, 0.26).lightened(q[3] * 0.1), 9, 6)
+                kit.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.8, q[3]), (Color(0.8, 0.4, 0.14) if kind == "buisson_roux" else Color(0.24, 0.55, 0.26)).lightened(q[3] * 0.1), 9, 6)
         "fougere":
             for k in 7:
                 var a := k * TAU / 7.0
@@ -1356,7 +1838,8 @@ func _flush() -> void:
         node.mesh = _kits[key].commit()
         add_child(node)
     var meshes := {}
-    var small := ["herbe", "fleurs", "fougere", "champignon", "tournesol", "buisson", "banc", "cloture", "parasol"]
+    var small := ["herbe", "fleurs", "fougere", "champignon", "tournesol", "buisson", "banc", "cloture", "parasol", "buisson_roux", "herbe_doree", "herbe_violette", "herbe_bleue", "herbe_seche", "roseau"]
+    var blades := ["herbe", "fleurs", "fougere", "herbe_doree", "herbe_violette", "herbe_bleue", "herbe_seche", "roseau"]
     for key: String in _props:
         var kind := key.get_slice("|", 0)
         if not meshes.has(kind):
@@ -1377,22 +1860,22 @@ func _flush() -> void:
         node.multimesh = multi
         node.position = center
         if kind in small:
-            node.visibility_range_end = 85.0 if _light else 125.0
+            node.visibility_range_end = 110.0
             node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        if kind in blades:
+            # L'ordre est déjà aléatoire : en qualité légère on n'en montre qu'une partie
+            node.set_meta("herbe", true)
         add_child(node)
     _kits.clear()
     _props.clear()
 
 
 func _process(delta: float) -> void:
-    var sails := get_node_or_null("Ailes")
-    if sails:
-        sails.rotate_object_local(Vector3.BACK, delta * 0.5)
-    var wheel := get_node_or_null("Roue")
-    if wheel:
-        wheel.rotate_object_local(Vector3.BACK, delta * 0.16)
-        for cabin: Node3D in wheel.get_children():
-            cabin.rotation.z -= delta * 0.16
+    for node in _spinners:
+        var turn: Vector3 = node.get_meta("tour")
+        node.rotate_object_local(turn.normalized(), turn.length() * delta)
+        for cabin: Node3D in node.get_children():
+            cabin.rotation.z -= turn.z * delta
 
 
 func place_name(pos: Vector3) -> String:
@@ -1401,6 +1884,3 @@ func place_name(pos: Vector3) -> String:
             return key
     return ""
 
-
-func soil(_pos: Vector3) -> Dictionary:
-    return {"speed": 1.0, "grip": 1.0, "gravity": 1.0, "jump": 1.0, "dust": Color(0.6, 0.5, 0.4)}

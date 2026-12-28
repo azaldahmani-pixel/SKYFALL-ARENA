@@ -4,7 +4,7 @@ extends RefCounted
 const Kit := preload("res://scripts/kit.gd")
 
 
-static func setup(parent: Node3D, high: bool) -> void:
+static func setup(parent: Node3D, high: bool) -> Dictionary:
     var world := WorldEnvironment.new()
     var env := Environment.new()
     var sky := Sky.new()
@@ -49,6 +49,7 @@ static func setup(parent: Node3D, high: bool) -> void:
     sun.shadow_blur = 1.4
     sun.shadow_normal_bias = 2.5
     parent.add_child(sun)
+    return {"env": env, "ciel": mat, "soleil": sun}
 
 
 static func clouds(parent: Node3D, near: float, far: float, low: float, high: float, count := 34) -> void:

@@ -3,11 +3,11 @@ extends Node3D
 
 const Kit := preload("res://scripts/kit.gd")
 
-const SPEED := 17.0
-const HALF := 330.0           # demi-longueur du trajet
-const HEIGHT := 150.0
-const FIRST_CALL := 75.0      # avant, on est encore trop loin de l'île
-const LAST_CALL := 545.0      # distance où tout le monde doit avoir sauté
+const SPEED := 23.0
+const HALF := 440.0           # demi-longueur du trajet
+const HEIGHT := 155.0
+const FIRST_CALL := 82.0      # avant, on est encore trop loin de l'île
+const LAST_CALL := 765.0      # distance où tout le monde doit avoir sauté
 const DECK := Vector2(4.6, 16.0)
 const DECK_Y := 7.35
 

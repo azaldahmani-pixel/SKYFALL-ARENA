@@ -32,6 +32,8 @@ var _toast_time := 0.0
 var _banner := ["", ""]
 var _banner_time := 0.0
 var _place := ""
+var _rule := ""
+var _rule_tint := Color.WHITE
 var _place_time := 0.0
 var _kill := ""
 var _kill_time := 0.0
@@ -158,7 +160,9 @@ func banner(text: String, sub: String) -> void:
     _banner_time = 2.6 if sub != "" else 0.95
 
 
-func place(text: String) -> void:
+func place(text: String, rule := "", tint := Color.WHITE) -> void:
+    _rule = rule
+    _rule_tint = tint
     _place = text
     _place_time = 3.0
 

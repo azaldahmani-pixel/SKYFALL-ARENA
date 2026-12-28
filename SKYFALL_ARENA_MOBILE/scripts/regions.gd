@@ -103,8 +103,9 @@ static func park(i: Node3D) -> void:
     var turning := MeshInstance3D.new()
     turning.mesh = wheel.commit()
     turning.transform = i._at * Transform3D(Basis.IDENTITY, Vector3(0, 13.0, 0))
-    turning.name = "Roue"
+    turning.set_meta("tour", Vector3(0, 0, 0.16))
     i.add_child(turning)
+    i._spinners.append(turning)
     for s in 10:
         var cabin := Kit.new()
         var paint := Color.from_hsv(s * 0.1, 0.62, 0.95)
@@ -383,7 +384,16 @@ static func volcano(i: Node3D) -> void:
     var stone := Color(0.3, 0.25, 0.3)
     # Lac de lave et passerelle au-dessus du cratère
     i.place(c.x, i.LAVA, c.y)
-    i._kit().lathe(Vector3.ZERO, Vector3.UP, [[0, 8.6], [0.02, 5.5, Color(1.0, 0.72, 0.2)], [0.03, 2.0, Color(1.0, 0.42, 0.1)], [0.03, 0.0]], Color(1.0, 0.36, 0.08), 26, Kit.GLOW)
+    var lake := MeshInstance3D.new()
+    var disc := CylinderMesh.new()
+    disc.top_radius = 9.4
+    disc.bottom_radius = 9.4
+    disc.height = 0.1
+    disc.radial_segments = 28
+    lake.mesh = disc
+    lake.material_override = i._lava_material()
+    lake.position = Vector3(c.x, i.LAVA, c.y)
+    i.add_child(lake)
     i._pillar(Vector3(0, -0.5, 0), 9.0, 1.0)
     i.place(c.x, i.LAVA + 3.2, c.y, 0.6)
     i.block(Vector3.ZERO, Vector3(24.0, 0.4, 2.6), stone.lightened(0.15), true, 0.06)

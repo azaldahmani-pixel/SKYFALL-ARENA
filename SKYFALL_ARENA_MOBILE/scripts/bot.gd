@@ -15,6 +15,10 @@ var _burst := 0.0
 var _leap := 0.0
 
 
+var _edge := 0.0
+var _jump_over := false
+
+
 func _ready() -> void:
     power = 0.55
     sprint_wish = true
@@ -84,7 +88,27 @@ func _physics_process(delta: float) -> void:
         var flat := Vector3(global_position.x, 0, global_position.z)
         if flat.length() > game.island.edge(atan2(flat.z, flat.x)) - 9.0:
             direction = -flat.normalized()
+        elif is_on_floor() and direction.length() > 0.1:
+            # Lave ou eau gelée devant : contourner, ou sauter si c'est étroit
+            _edge -= delta
+            if _edge <= 0.0:
+                _edge = 0.12
+                _jump_over = false
+                var way := direction.normalized()
+                if _deadly(way * 2.6) and danger == "":
+                    if not _deadly(way * 6.5):
+                        _jump_over = true
+                    else:
+                        _steer = 1.5 if not _deadly(way.rotated(Vector3.UP, 1.5) * 3.0) else -1.5
+                        _think = maxf(_think, 0.7)
+            jump = jump or _jump_over
     move(delta, direction, jump)
+
+
+func _deadly(offset: Vector3) -> bool:
+    var p := global_position + offset
+    var below := raycast(p + Vector3(0, 1.5, 0), p + Vector3.DOWN * 4.0, 1)
+    return not below.is_empty() and game.island.hazard(below["position"] - Vector3(0, 0.05, 0)) != ""
 
 
 func altitude_above() -> float:

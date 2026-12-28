@@ -18,15 +18,18 @@ const Net := preload("res://scripts/reseau.gd")
 const Reflet := preload("res://scripts/reflet.gd")
 const Baleine := preload("res://scripts/baleine.gd")
 const Piece := preload("res://scripts/piece.gd")
+const Biomes := preload("res://scripts/biomes.gd")
 const Coffre := preload("res://scripts/coffre.gd")
 const Reliques := preload("res://scripts/reliques.gd")
+const Climat := preload("res://scripts/climat.gd")
 const Singularite := preload("res://scripts/singularite.gd")
 
 const ROYALE_SIZE := 24
 const ROUNDS := 3
 const MAX_PIECES := 70
 # [attente, durée du rétrécissement, rayon final, dégâts par seconde]
-const ROYALE_ZONE := [[85.0, 50.0, 150.0, 1.0], [45.0, 42.0, 92.0, 2.0], [35.0, 34.0, 50.0, 4.0], [26.0, 26.0, 20.0, 7.0], [16.0, 24.0, 0.0, 10.0]]
+const START_RADIUS := 372.0
+const ROYALE_ZONE := [[95.0, 55.0, 215.0, 1.0], [48.0, 44.0, 128.0, 2.0], [38.0, 36.0, 68.0, 4.0], [28.0, 28.0, 26.0, 7.0], [16.0, 24.0, 0.0, 10.0]]
 const TEAM_ZONE := [[55.0, 40.0, 13.0, 3.0], [20.0, 18.0, 0.0, 7.0]]
 const NAMES := ["Orion", "Zéphyr", "Blaze", "Kira", "Luna", "Titan", "Écho", "Raven", "Pixel", "Atlas", "Comète", "Shadow", "Neko", "Drako", "Sasha", "Milo", "Yuna", "Rex", "Iris", "Django", "Nox", "Tara", "Loki", "Zola", "Enzo", "Maya"]
 
@@ -45,13 +48,14 @@ var score := [0, 0]
 var round_index := 0
 
 var zone_center := Vector2.ZERO
-var zone_radius := 262.0
+var zone_radius := START_RADIUS
 var next_center := Vector2.ZERO
-var next_radius := 150.0
-var zone_wait := 85.0
+var next_radius := 215.0
+var zone_wait := 95.0
 var shrinking := false
 var phase := 0
 var whale: Baleine
+var climat: Climat
 var pieces := {}
 var net: Net                  # null hors ligne
 var host := true              # cet appareil commande les bots et arbitre
@@ -59,7 +63,7 @@ var waiting := false          # en ligne : les autres chargent encore
 
 var _phases := ROYALE_ZONE
 var _from_center := Vector2.ZERO
-var _from_radius := 262.0
+var _from_radius := START_RADIUS
 var _zone_mesh := MeshInstance3D.new()
 var _zone_tick := 0.0
 var _round_over := false
@@ -97,8 +101,8 @@ func _ready() -> void:
     var high := Save.high()
     get_viewport().scaling_3d_scale = 1.0 if high else 0.75
     get_viewport().mesh_lod_threshold = 1.0 if high else 3.0
-    SkyMaker.setup(self, high)
-    SkyMaker.clouds(self, 285.0, 560.0, -80.0, 45.0, 40)
+    var parts := SkyMaker.setup(self, high)
+    SkyMaker.clouds(self, 395.0, 720.0, -80.0, 55.0, 52)
     _ui_audio.max_polyphony = 5
     add_child(_ui_audio)
     _burst_mesh.radius = 0.06
@@ -108,6 +112,8 @@ func _ready() -> void:
     island = Island.new()
     add_child(island)
     island.build(not high)
+    climat = Climat.new()
+    add_child(climat)
     _make_zone()
     for i in 6:
         var speaker := AudioStreamPlayer3D.new()
@@ -130,6 +136,7 @@ func _ready() -> void:
         add_child(whale)
         whale.setup(_rng.randf() * TAU, _rng.randf_range(-55.0, 55.0), Sounds.stream("baleine"))
     _spawn_fighters()
+    climat.setup(self, parts)
     var layer := CanvasLayer.new()
     add_child(layer)
     hud = Hud.new()
@@ -326,7 +333,7 @@ func _apply_round(data: Dictionary) -> void:
 func _free_spot(p: Vector2) -> Vector3:
     var space := get_world_3d().direct_space_state
     for i in 40:
-        var q := (p + Vector2.from_angle(i * 2.4) * sqrt(i) * 1.6).limit_length(214.0)
+        var q := (p + Vector2.from_angle(i * 2.4) * sqrt(i) * 1.6).limit_length(323.0)
         var y := island.ground(q.x, q.y)
         var query := PhysicsRayQueryParameters3D.create(Vector3(q.x, y + 70.0, q.y), Vector3(q.x, y - 3.0, q.y), 1)
         var hit := space.intersect_ray(query)
@@ -620,7 +627,7 @@ func interact(fighter: Node3D) -> void:
 func energy_flow(fighter: Node3D) -> float:
     if fighter == player and _near_crystal:
         return 22.0
-    return 3.5
+    return 3.5 * float(fighter.soil["energy"])
 
 
 func build(fighter: Node3D, kind: String, xf: Transform3D, height: float) -> void:
@@ -655,7 +662,7 @@ func forget_piece(piece: Piece) -> void:
 # ---------- Zone ----------
 
 func random_point(radius: float) -> Vector3:
-    var p := (next_center + Vector2.from_angle(randf() * TAU) * sqrt(randf()) * radius).limit_length(208.0)
+    var p := (next_center + Vector2.from_angle(randf() * TAU) * sqrt(randf()) * radius).limit_length(316.0)
     return Vector3(p.x, island.ground(p.x, p.y), p.y)
 
 
@@ -685,9 +692,9 @@ func alive_count(side := -1) -> int:
 func _plan_zone() -> void:
     var plan: Array = _phases[phase]
     var radius: float = plan[2]
-    var room := maxf(0.0, minf(zone_radius, 226.0) - radius)
+    var room := maxf(0.0, minf(zone_radius, 335.0) - radius)
     var center := zone_center + Vector2.from_angle(randf() * TAU) * randf() * room * (0.75 if royale else 0.3)
-    center = center.limit_length(maxf(25.0, 190.0 - radius * 0.7))
+    center = center.limit_length(maxf(25.0, 290.0 - radius * 0.7))
     _set_zone({"t": "zone", "p": phase, "s": false, "w": plan[0], "c": zone_center, "r": zone_radius, "nc": center, "nr": radius})
 
 
@@ -742,7 +749,7 @@ void fragment() {
     ALBEDO = mix(vec3(0.42, 0.16, 1.0), vec3(0.5, 0.75, 1.0), clamp(line, 0.0, 1.0));
     // Discret de loin, bien visible quand on s'en approche
     float near = 1.0 - smoothstep(15.0, 75.0, length(VERTEX));
-    ALPHA = mix(0.1 + line * 0.03, 0.24 + clamp(line, 0.0, 1.0) * 0.35, near) * smoothstep(0.02, 0.3, UV.y);
+    ALPHA = mix(0.05 + line * 0.02, 0.24 + clamp(line, 0.0, 1.0) * 0.35, near) * smoothstep(0.02, 0.3, UV.y);
 }
 """
     var mat := ShaderMaterial.new()
@@ -757,7 +764,7 @@ void fragment() {
     mesh.cap_bottom = false
     mesh.material = mat
     _zone_mesh.mesh = mesh
-    _zone_mesh.scale = Vector3(262, 1, 262)
+    _zone_mesh.scale = Vector3(START_RADIUS, 1, START_RADIUS)
     _zone_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(_zone_mesh)
 
@@ -772,6 +779,7 @@ func _physics_process(delta: float) -> void:
         return
     _tick += 1
     player.update_camera(delta)
+    climat.update(delta)
     if net and _tick % 4 == 0:
         _send_snapshot()
     if waiting:
@@ -800,9 +808,11 @@ func _physics_process(delta: float) -> void:
                 break
         _place_hum()
         var here := island.place_name(player.global_position)
-        if royale and player.state == "sol" and here != _place and here != "":
-            hud.place(here)
-        _place = here
+        var where := island.biome_at(player.global_position)
+        if royale and player.state == "sol" and not player.frozen:
+            if here != _place and here != "":
+                hud.place(here, Biomes.LIST[where]["regle"], Biomes.LIST[where]["bas"])
+            _place = here
     if not _round_over:
         _update_zone(delta)
 
@@ -1202,8 +1212,7 @@ func show_burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
 func footstep(fighter: Node3D, at: Vector3, fast: bool) -> void:
     var gap := at.distance_to(camera_position())
     if gap < 22.0 and fast:
-        var soil: Dictionary = island.soil(at)
-        show_burst(at + Vector3(0, 0.08, 0), soil["dust"], 3, 1.6)
+        show_burst(at + Vector3(0, 0.08, 0), fighter.soil["dust"], 3, 1.6)
     if fighter == player or gap < 18.0:
         _step = (_step + 1) % _step_players.size()
         var speaker := _step_players[_step]
