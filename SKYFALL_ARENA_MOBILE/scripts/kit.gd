@@ -324,6 +324,8 @@ func _commit_lod() -> ArrayMesh:
     for kind in 3:
         if not _parts[kind].i.is_empty():
             source.add_surface(Mesh.PRIMITIVE_TRIANGLES, _arrays(_parts[kind]), [], {}, materials()[kind])
+    if source.get_surface_count() == 0:
+        return ArrayMesh.new()
     source.generate_lods(60.0, 60.0, [])
     return source.get_mesh()
 

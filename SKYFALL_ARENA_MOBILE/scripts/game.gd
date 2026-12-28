@@ -839,6 +839,8 @@ func _countdown(delta: float) -> void:
 
 func _process(delta: float) -> void:
     var here := camera_position()
+    if Engine.get_process_frames() % 20 == 0:
+        island.sight(here.y < 62.0)
     for loot in loots:
         if here.distance_squared_to(loot["pos"]) < 2500.0:
             loot["spin"].rotation.y += delta * 1.6

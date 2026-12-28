@@ -10,9 +10,11 @@ const Gliders := preload("res://scripts/gliders.gd")
 const Character := preload("res://scripts/character.gd")
 const SkyMaker := preload("res://scripts/sky.gd")
 const Sounds := preload("res://scripts/sounds.gd")
+const Reliques := preload("res://scripts/reliques.gd")
+const Biomes := preload("res://scripts/biomes.gd")
 const Net := preload("res://scripts/reseau.gd")
 
-const TABS := [["jouer", "JOUER"], ["casier", "CASIER"], ["boutique", "BOUTIQUE"], ["defis", "DÉFIS"], ["carriere", "CARRIÈRE"], ["reglages", "RÉGLAGES"]]
+const TABS := [["jouer", "JOUER"], ["casier", "CASIER"], ["boutique", "BOUTIQUE"], ["reliques", "RELIQUES"], ["defis", "DÉFIS"], ["carriere", "CARRIÈRE"], ["reglages", "RÉGLAGES"]]
 
 var hero: Character
 var _mates: Array[Character] = []
@@ -265,8 +267,8 @@ func _make_ui() -> void:
         var shade := TextureRect.new()
         var gradient := GradientTexture2D.new()
         var ramp := Gradient.new()
-        ramp.set_color(0, Color(0.02, 0.06, 0.22, 0.85))
-        ramp.set_color(1, Color(0.02, 0.06, 0.22, 0.0))
+        ramp.set_color(0, Color(0.07, 0.075, 0.13, 0.9))
+        ramp.set_color(1, Color(0.07, 0.075, 0.13, 0.0))
         gradient.gradient = ramp
         gradient.fill_from = Vector2(0, 0 if top else 1)
         gradient.fill_to = Vector2(0, 1 if top else 0)
@@ -280,56 +282,63 @@ func _make_ui() -> void:
     _content.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _root.add_child(_content)
 
-    # Barre du haut : logo, onglets, pièces, niveau
+    # Barre du haut : onglets, niveau, pièces
     var bar := HBoxContainer.new()
     bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-    bar.offset_left = 28
-    bar.offset_right = -28
-    bar.offset_top = 16
-    bar.offset_bottom = 66
-    bar.add_theme_constant_override("separation", 7)
+    bar.offset_left = 36
+    bar.offset_right = -36
+    bar.offset_top = 12
+    bar.offset_bottom = 64
+    bar.add_theme_constant_override("separation", 2)
     bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _root.add_child(bar)
-    var logo := Ui.label("SKYFALL", 30, Color.WHITE, true)
-    logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    logo.size_flags_vertical = Control.SIZE_FILL
-    bar.add_child(logo)
-    var gap := Control.new()
-    gap.custom_minimum_size.x = 14
-    bar.add_child(gap)
     for tab: Array in TABS:
         var id: String = tab[0]
-        var button := Ui.button(tab[1], 19, Color(0.08, 0.2, 0.5, 0.75), func() -> void: _click(); _open(id))
-        button.custom_minimum_size = Vector2(62 + String(tab[1]).length() * 9.5, 46)
+        var button := Ui.button(tab[1], 17, Ui.TILE, func() -> void: _click(); _open(id), Color.WHITE, 0, id if id != "reliques" else "relique")
+        button.size_flags_vertical = Control.SIZE_EXPAND_FILL
         bar.add_child(button)
         _tabs[id] = button
     var space := Control.new()
     space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     space.mouse_filter = Control.MOUSE_FILTER_IGNORE
     bar.add_child(space)
-    var level := PanelContainer.new()
-    var level_box := Ui.box(Color(0.35, 0.18, 0.75, 0.9), 0.15, 7)
-    level_box.content_margin_left = 16
-    level_box.content_margin_right = 16
-    level.add_theme_stylebox_override("panel", level_box)
-    level.add_child(Ui.label("NIV. %d" % Save.level(), 20, Color.WHITE, true))
+    # Niveau et progression vers le suivant
+    var level := VBoxContainer.new()
+    level.alignment = BoxContainer.ALIGNMENT_CENTER
+    level.add_theme_constant_override("separation", 3)
+    level.custom_minimum_size.x = 84
+    level.add_child(Ui.label("Niveau %d" % Save.level(), 16, Ui.PAPER, true))
+    level.add_child(_meter(int(Save.data["xp"]) % 500, 500, 6, Ui.YELLOW))
     bar.add_child(level)
-    var purse := PanelContainer.new()
-    var purse_box := Ui.box(Color(0.02, 0.06, 0.2, 0.8), 0.15, 7, Color(Ui.YELLOW, 0.7), 2)
-    purse_box.content_margin_left = 14
-    purse_box.content_margin_right = 16
-    purse.add_theme_stylebox_override("panel", purse_box)
-    var purse_row := HBoxContainer.new()
-    purse_row.add_theme_constant_override("separation", 8)
-    purse.add_child(purse_row)
+    var gap := Control.new()
+    gap.custom_minimum_size.x = 18
+    bar.add_child(gap)
     var coin := Panel.new()
-    coin.custom_minimum_size = Vector2(22, 22)
+    coin.custom_minimum_size = Vector2(20, 20)
     coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-    coin.add_theme_stylebox_override("panel", Ui.box(Ui.YELLOW, 0.0, 11, Color(0.85, 0.55, 0.05), 3))
-    purse_row.add_child(coin)
-    _coins = Ui.label("", 21, Ui.YELLOW, true)
-    purse_row.add_child(_coins)
-    bar.add_child(purse)
+    var round := Ui.box(Ui.YELLOW, 10, Color(0.8, 0.5, 0.08), 3)
+    round.set_corner_radius_all(10)
+    round.corner_detail = 8
+    coin.add_theme_stylebox_override("panel", round)
+    bar.add_child(coin)
+    var small := Control.new()
+    small.custom_minimum_size.x = 6
+    bar.add_child(small)
+    _coins = Ui.label("", 22, Ui.PAPER, true)
+    _coins.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    bar.add_child(_coins)
+
+
+func _meter(value: float, top: float, height: int, tint: Color) -> ProgressBar:
+    var bar := ProgressBar.new()
+    bar.max_value = top
+    bar.value = value
+    bar.show_percentage = false
+    bar.custom_minimum_size.y = height
+    bar.add_theme_stylebox_override("background", Ui.box(Color(1, 1, 1, 0.14), 0))
+    bar.add_theme_stylebox_override("fill", Ui.box(tint, 0))
+    bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return bar
 
 
 func _open(tab: String, animate := true) -> void:
@@ -345,11 +354,16 @@ func _open(tab: String, animate := true) -> void:
     for id: String in _tabs:
         var on := id == tab
         var button: Button = _tabs[id]
-        var tint := Ui.YELLOW if on else Color(0.08, 0.2, 0.5, 0.75)
-        button.add_theme_stylebox_override("normal", Ui.box(tint, 0.15, 7))
-        button.add_theme_stylebox_override("hover", Ui.box(tint.lightened(0.15), 0.15, 7, Color.WHITE, 2))
-        for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
-            button.add_theme_color_override(state, Ui.NAVY if on else Color.WHITE)
+        for state: String in ["normal", "hover", "pressed"]:
+            var style := Ui.box(Color(1, 1, 1, 0.08 if state != "normal" else 0.0), 0)
+            style.border_color = Ui.YELLOW
+            style.border_width_bottom = 4 if on else 0
+            style.content_margin_left = 11
+            style.content_margin_right = 11
+            button.add_theme_stylebox_override(state, style)
+        var ink := Ui.PAPER if on else Color(0.84, 0.86, 0.92)
+        for state: String in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+            button.add_theme_color_override(state, Ui.YELLOW if on and state.begins_with("icon") else ink)
     for child in _content.get_children():
         child.queue_free()
     _update_mates()
@@ -368,20 +382,16 @@ func _open(tab: String, animate := true) -> void:
 
 func _tab_jouer() -> void:
     var brand := VBoxContainer.new()
-    brand.position = Vector2(48, 104)
-    brand.add_theme_constant_override("separation", -14)
+    brand.position = Vector2(46, 92)
+    brand.add_theme_constant_override("separation", -30)
     brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _content.add_child(brand)
-    for row: Array in [["SKYFALL", 78, Color.WHITE], ["ARENA", 78, Ui.CYAN]]:
+    for row: Array in [["SKYFALL", 86, Ui.PAPER], ["ARENA", 86, Ui.YELLOW]]:
         var label := Ui.label(row[0], row[1], row[2], true)
-        label.add_theme_color_override("font_outline_color", Ui.NAVY)
-        label.add_theme_constant_override("outline_size", 16)
+        label.add_theme_color_override("font_shadow_color", Color(0.07, 0.075, 0.13, 0.8))
+        label.add_theme_constant_override("shadow_offset_x", 0)
+        label.add_theme_constant_override("shadow_offset_y", 5)
         brand.add_child(label)
-    var tagline := Ui.label("Tombe du ciel. Reste le dernier.", 19)
-    tagline.position = Vector2(54, 284)
-    tagline.add_theme_color_override("font_outline_color", Ui.NAVY)
-    tagline.add_theme_constant_override("outline_size", 8)
-    _content.add_child(tagline)
 
     # Défi le plus avancé
     var best := ""
@@ -394,27 +404,24 @@ func _tab_jouer() -> void:
     var quest := _quest_card(best)
     _anchor(quest, 0.0, 1.0, Rect2(48, -200, 400, 92))
     _content.add_child(quest)
-    var dance := Ui.button("DANSER", 22, Color(0.55, 0.25, 0.9, 0.9), func() -> void:
+    var dance := Ui.button("Danser", 21, Ui.TILE, func() -> void:
         _click()
-        _emote = ["groove", "victoire"].pick_random()
-        _emote_time = 6.0)
-    _anchor(dance, 0.0, 1.0, Rect2(48, -92, 168, 56))
+        _emote = ["groove", "victoire", "vague"].pick_random()
+        _emote_time = 6.0, Ui.PAPER, 12, "danse")
+    _anchor(dance, 0.0, 1.0, Rect2(48, -92, 158, 56))
     _content.add_child(dance)
-    var change := Ui.button("CHANGER DE SKIN", 20, Color(0.08, 0.3, 0.68, 0.9), func() -> void: _click(); _open("casier"))
-    _anchor(change, 0.0, 1.0, Rect2(228, -92, 220, 56))
+    var change := Ui.button("Changer de tenue", 21, Ui.TILE, func() -> void: _click(); _open("casier"), Ui.PAPER, 12, "casier")
+    _anchor(change, 0.0, 1.0, Rect2(216, -92, 232, 56))
     _content.add_child(change)
 
     # Mode de jeu, flèche, puis gros bouton JOUER
     var mode := Save.mode()
-    var play := Ui.button("JOUER", 50, Ui.YELLOW, _play, Ui.NAVY)
+    var play := Ui.button("JOUER", 50, Ui.YELLOW, _play, Ui.NAVY, 18, "jouer")
     _anchor(play, 1.0, 1.0, Rect2(-418, -122, 370, 88))
-    var online := Ui.button("JOUER EN LIGNE", 26, Color(0.1, 0.62, 0.85), func() -> void: _click(); _open("ligne"))
+    var online := Ui.button("Jouer en ligne", 25, Color(0.24, 0.42, 0.74), func() -> void: _click(); _open("ligne"), Ui.PAPER, 14, "ligne")
     _anchor(online, 1.0, 1.0, Rect2(-418, -296, 370, 62))
     _content.add_child(online)
     _content.add_child(play)
-    var pulse := play.create_tween().set_loops()
-    pulse.tween_property(play, "modulate", Color(1.12, 1.12, 1.05), 0.8)
-    pulse.tween_property(play, "modulate", Color.WHITE, 0.8)
     var picker := _mode_card(mode, false)
     picker.pressed.connect(_toggle_menu)
     _anchor(picker, 1.0, 1.0, Rect2(-418, -222, 370, 90))
@@ -430,9 +437,9 @@ func _tab_jouer() -> void:
     _menu = VBoxContainer.new()
     (_menu as VBoxContainer).add_theme_constant_override("separation", 8)
     (_menu as VBoxContainer).alignment = BoxContainer.ALIGNMENT_END
-    _anchor(_menu, 1.0, 1.0, Rect2(-418, -304 - 4 * 98, 370, 4 * 98))
+    _anchor(_menu, 1.0, 1.0, Rect2(-418, -132 - 4 * 98, 370, 4 * 98))
     _menu.visible = false
-    _menu.set_meta("bouton", online)
+    _menu.set_meta("caches", [online, picker])
     _menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _content.add_child(_menu)
     for i in Save.MODES.size():
@@ -456,7 +463,7 @@ func _anchor(node: Control, x: float, y: float, rect: Rect2) -> void:
 
 
 func _mode_card(mode: Dictionary, active: bool) -> Button:
-    var card := Ui.button("", 20, Color(0.04, 0.12, 0.36, 0.92), _click, Color.WHITE, 0.0, Ui.YELLOW if active else Color(Ui.CYAN, 0.55))
+    var card := Ui.button("", 20, Ui.YELLOW if active else Ui.TILE, _click)
     card.clip_contents = true
     var art := TextureRect.new()
     art.texture = load("res://assets/images/mode_%s.jpg" % mode["id"])
@@ -466,24 +473,28 @@ func _mode_card(mode: Dictionary, active: bool) -> Button:
     art.offset_left = 3
     art.offset_top = 3
     art.offset_right = -3
-    art.offset_bottom = -3
+    art.offset_bottom = -5
     art.mouse_filter = Control.MOUSE_FILTER_IGNORE
     card.add_child(art)
     var shade := TextureRect.new()
     var gradient := GradientTexture2D.new()
     var ramp := Gradient.new()
-    ramp.set_color(0, Color(0.02, 0.07, 0.26, 0.93))
-    ramp.set_color(1, Color(0.02, 0.07, 0.26, 0.05))
+    ramp.set_color(0, Color(0.07, 0.075, 0.13, 0.94))
+    ramp.set_color(1, Color(0.07, 0.075, 0.13, 0.0))
     gradient.gradient = ramp
     shade.texture = gradient
     shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    shade.offset_left = 3
+    shade.offset_top = 3
+    shade.offset_right = -3
+    shade.offset_bottom = -5
     shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
     card.add_child(shade)
     var title := Ui.label(mode["name"], 27, Color.WHITE, true)
     title.position = Vector2(20, 14)
     card.add_child(title)
-    var text := Ui.label(mode["text"], 15, Color(0.75, 0.9, 1.0))
+    var text := Ui.label(mode["text"], 15, Ui.MUTED)
     text.position = Vector2(20, 52)
     card.add_child(text)
     return card
@@ -493,7 +504,8 @@ func _toggle_menu() -> void:
     if _menu == null:
         return
     var opening := not _menu.visible
-    (_menu.get_meta("bouton") as Control).visible = not opening
+    for node: Control in _menu.get_meta("caches"):
+        node.visible = not opening
     _menu.visible = true
     var tween := create_tween().set_parallel()
     var cards := _menu.get_children()
@@ -524,17 +536,24 @@ func _play() -> void:
     cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
     cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _root.add_child(cover)
-    var shade := ColorRect.new()
-    shade.color = Color(0.02, 0.05, 0.2, 0.55)
+    var shade := TextureRect.new()
+    var gradient := GradientTexture2D.new()
+    var ramp := Gradient.new()
+    ramp.set_color(0, Color(0.07, 0.075, 0.13, 0.96))
+    ramp.set_color(1, Color(0.07, 0.075, 0.13, 0.0))
+    ramp.set_offset(0, 0.12)
+    gradient.gradient = ramp
+    gradient.fill_from = Vector2(0, 1)
+    gradient.fill_to = Vector2(0, 0.2)
+    shade.texture = gradient
     shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     cover.add_child(shade)
+    var tips := ["Le grappin s'accroche aux arbres, aux toits et aux îlots volants.", "Les reliques attendent dans les sanctuaires : cherche les colonnes de lumière.", "Près d'un cristal, ton énergie de forge remonte très vite.", "Les colonnes de vent te portent jusqu'en haut des toits et des îlots.", "Saute pendant le grappin pour garder ton élan.", "Dix secondes de sprint, dix secondes de souffle : garde-en pour fuir.", "Sur la Mer de Glace, saute de plaque en plaque : l'eau gèle.", "Dans les Jardins Suspendus, la gravité est presque nulle.", "Plaine d'Orage : éloigne-toi d'un pylône qui se met à briller.", "L'Égide miroir renvoie les balles à celui qui les tire.", "Le Sablier d'Éon te rend la vie que tu avais quatre secondes plus tôt."]
     var column := VBoxContainer.new()
-    column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    column.alignment = BoxContainer.ALIGNMENT_CENTER
+    _anchor(column, 0.0, 1.0, Rect2(56, -190, 1100, 150))
+    column.alignment = BoxContainer.ALIGNMENT_END
     cover.add_child(column)
-    var tips := ["Le grappin s'accroche aux arbres, aux toits et aux îlots volants.", "Le sommet de la Tour Zénith cache trois coffres.", "Près d'un cristal, ton énergie de forge remonte très vite.", "Les colonnes de vent te portent jusqu'en haut des toits et des îlots.", "Saute pendant le grappin pour garder ton élan.", "Le Pic Givré domine toute l'île : parfait pour le sniper."]
-    for row: Label in [Ui.label(Save.mode()["name"], 72, Color.WHITE, true), Ui.label("Chargement…", 26, Ui.YELLOW), Ui.label(tips.pick_random(), 20, Color(0.8, 0.92, 1.0))]:
-        row.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    for row: Label in [Ui.label("On décolle…", 20, Ui.YELLOW), Ui.label(Save.mode()["name"], 64, Ui.PAPER, true), Ui.label(tips.pick_random(), 20, Ui.PAPER)]:
         column.add_child(row)
     await get_tree().process_frame
     await get_tree().process_frame
@@ -570,8 +589,8 @@ func _tab_ligne() -> void:
     var column := _panel("JOUER EN LIGNE")
     if net:
         column.add_child(Ui.label(net.text, 26, Ui.YELLOW))
-        column.add_child(Ui.label("Cela prend quelques secondes.", 17, Color(0.72, 0.86, 1.0)))
-        column.add_child(_wide_button("ANNULER", Color(0.55, 0.2, 0.3), func() -> void:
+        column.add_child(Ui.label("Cela prend quelques secondes.", 17, Ui.MUTED))
+        column.add_child(_wide_button("ANNULER", Color(0.55, 0.23, 0.23), func() -> void:
             _click()
             Net.close()
             _open("ligne")))
@@ -593,13 +612,13 @@ func _tab_ligne() -> void:
     field.custom_minimum_size.y = 48
     field.add_theme_font_override("font", Ui.title_font())
     field.add_theme_font_size_override("font_size", 23)
-    var frame := Ui.box(Color(0.0, 0.03, 0.14, 0.9), 0.0, 8, Color(Ui.CYAN, 0.5), 2)
+    var frame := Ui.box(Color(0, 0, 0, 0.4), 8, Color(1, 1, 1, 0.25), 2)
     frame.content_margin_left = 14
     field.add_theme_stylebox_override("normal", frame)
     field.text_changed.connect(func(value: String) -> void: Save.data["nom"] = Net.clean(value))
     field.text_submitted.connect(func(_value: String) -> void: field.release_focus())
     name_row.add_child(field)
-    var dice := Ui.button("AU HASARD", 17, Color(0.55, 0.25, 0.9), func() -> void:
+    var dice := Ui.button("AU HASARD", 17, Ui.TILE, func() -> void:
         _click()
         Save.data["nom"] = Save.random_name()
         field.text = Save.data["nom"])
@@ -610,7 +629,7 @@ func _tab_ligne() -> void:
     column.add_child(modes)
     for i in Save.MODES.size():
         var on := int(Save.data["mode"]) == i
-        var pick := Ui.button(Save.MODES[i]["name"], 17, Ui.YELLOW if on else Color(0.08, 0.26, 0.6), func() -> void:
+        var pick := Ui.button(Save.MODES[i]["name"], 17, Ui.YELLOW if on else Ui.TILE, func() -> void:
             _click()
             Save.data["mode"] = i
             _open("ligne", false), Ui.NAVY if on else Color.WHITE)
@@ -620,14 +639,14 @@ func _tab_ligne() -> void:
     var quick := _wide_button("PARTIE RAPIDE", Ui.YELLOW, func() -> void: _connect_to("rapide"), Ui.NAVY)
     quick.custom_minimum_size.y = 80
     column.add_child(quick)
-    column.add_child(_wide_button("CRÉER UN SALON POUR MES AMIS", Color(0.1, 0.5, 0.85), func() -> void: _connect_to("creer")))
-    column.add_child(_wide_button("REJOINDRE AVEC UN CODE", Color(0.08, 0.26, 0.6), func() -> void:
+    column.add_child(_wide_button("CRÉER UN SALON POUR MES AMIS", Color(0.24, 0.42, 0.74), func() -> void: _connect_to("creer")))
+    column.add_child(_wide_button("REJOINDRE AVEC UN CODE", Ui.TILE, func() -> void:
         _click()
         _keypad = true
         _entry = ""
         Net.last_error = ""
         _open("ligne", false)))
-    column.add_child(_note("Les places vides sont prises par des bots. Les appareils se connectent directement entre eux : ceux qui jouent avec toi peuvent techniquement voir ton adresse IP. Joue avec des gens en qui tu as confiance.", 14, Color(0.7, 0.82, 0.96)))
+    column.add_child(_note("Les places vides sont prises par des bots. Les appareils se connectent directement entre eux : ceux qui jouent avec toi peuvent techniquement voir ton adresse IP. Joue avec des gens en qui tu as confiance.", 14, Ui.MUTED))
 
 
 func _note(text: String, size: int, tint: Color) -> Label:
@@ -638,7 +657,7 @@ func _note(text: String, size: int, tint: Color) -> Label:
 
 
 func _wide_button(text: String, tint: Color, action: Callable, ink := Color.WHITE) -> Button:
-    var button := Ui.button(text, 23, tint, action, ink, 0.0)
+    var button := Ui.button(text, 23, tint, action, ink)
     button.custom_minimum_size.y = 58
     return button
 
@@ -661,18 +680,18 @@ func _code_pad(column: VBoxContainer) -> void:
     grid.add_theme_constant_override("v_separation", 7)
     column.add_child(grid)
     for letter in Net.LETTERS + "<":
-        var key := Ui.button(letter if letter != "<" else "EFF.", 23 if letter != "<" else 16, Color(0.08, 0.26, 0.6), func() -> void:
+        var key := Ui.button(letter if letter != "<" else "EFF.", 23 if letter != "<" else 16, Ui.TILE, func() -> void:
             _click()
             if letter == "<":
                 _entry = _entry.left(-1)
             elif _entry.length() < 5:
                 _entry += letter
-            refresh.call(), Color.WHITE, 0.0)
+            refresh.call())
         key.custom_minimum_size = Vector2(60, 56)
         key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         grid.add_child(key)
     column.add_child(join)
-    column.add_child(_wide_button("RETOUR", Color(0.3, 0.34, 0.45), func() -> void:
+    column.add_child(_wide_button("RETOUR", Color(0.3, 0.31, 0.38), func() -> void:
         _click()
         _keypad = false
         _open("ligne", false)))
@@ -681,12 +700,12 @@ func _code_pad(column: VBoxContainer) -> void:
 
 func _room(net: Net) -> void:
     var column := _panel("SALON PUBLIC" if net.public else "SALON  " + " ".join(net.code.split("")))
-    column.add_child(_note("On attend d'autres joueurs, la partie démarre toute seule." if net.public else "Donne ce code à tes amis : ils touchent JOUER EN LIGNE, puis REJOINDRE AVEC UN CODE.", 17, Color(0.75, 0.9, 1.0)))
-    column.add_child(Ui.label("%s   –   %d / %d joueurs" % [net.mode()["name"], net.players.size(), net.capacity()], 22, Ui.CYAN, true))
+    column.add_child(_note("On attend d'autres joueurs, la partie démarre toute seule." if net.public else "Donne ce code à tes amis : ils touchent JOUER EN LIGNE, puis REJOINDRE AVEC UN CODE.", 17, Ui.MUTED))
+    column.add_child(Ui.label("%s   –   %d / %d joueurs" % [net.mode()["name"], net.players.size(), net.capacity()], 22, Ui.PAPER, true))
     var list := _scroll(column)
     for info: Dictionary in net.players:
         var card := PanelContainer.new()
-        var style := Ui.box(Color(0.06, 0.18, 0.45, 0.85), 0.0, 9, Ui.YELLOW if info["id"] == net.my_id else Color.TRANSPARENT, 2)
+        var style := Ui.box(Ui.TILE, 9, Ui.YELLOW if info["id"] == net.my_id else Color.TRANSPARENT, 2)
         style.set_content_margin_all(6)
         card.add_theme_stylebox_override("panel", style)
         var row := HBoxContainer.new()
@@ -711,14 +730,14 @@ func _room(net: Net) -> void:
             column.add_child(rules)
             for i in Save.MODES.size():
                 var on: bool = Save.MODES[i]["id"] == net.mode_id
-                var pick := Ui.button(Save.MODES[i]["name"], 15, Ui.YELLOW if on else Color(0.08, 0.26, 0.6), func() -> void:
+                var pick := Ui.button(Save.MODES[i]["name"], 15, Ui.YELLOW if on else Ui.TILE, func() -> void:
                     _click()
                     Save.data["mode"] = i
                     net.set_rules(Save.MODES[i]["id"], net.together), Ui.NAVY if on else Color.WHITE)
                 pick.custom_minimum_size.y = 46
                 pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
                 rules.add_child(pick)
-            column.add_child(_wide_button("ÉQUIPES : " + ("ENSEMBLE CONTRE LES BOTS" if net.together else "LES UNS CONTRE LES AUTRES"), Color(0.4, 0.22, 0.8), func() -> void:
+            column.add_child(_wide_button("ÉQUIPES : " + ("ENSEMBLE CONTRE LES BOTS" if net.together else "LES UNS CONTRE LES AUTRES"), Color(0.36, 0.28, 0.6), func() -> void:
                 _click()
                 net.set_rules(net.mode_id, not net.together)))
         var go := _wide_button("LANCER LA PARTIE", Ui.YELLOW, func() -> void:
@@ -728,7 +747,7 @@ func _room(net: Net) -> void:
         column.add_child(go)
     else:
         column.add_child(Ui.label("L'hôte va lancer la partie…", 20, Ui.YELLOW))
-    column.add_child(_wide_button("QUITTER LE SALON", Color(0.55, 0.2, 0.3), func() -> void:
+    column.add_child(_wide_button("QUITTER LE SALON", Color(0.55, 0.23, 0.23), func() -> void:
         _click()
         Net.close()
         _open("jouer")))
@@ -744,7 +763,7 @@ func _panel(title: String) -> VBoxContainer:
     panel.offset_top = 92
     panel.offset_right = -36
     panel.offset_bottom = -30
-    var style := Ui.box(Color(0.03, 0.09, 0.28, 0.82), 0.0, 14, Color(Ui.CYAN, 0.45), 2)
+    var style := Ui.box(Ui.INK, 14)
     style.set_content_margin_all(20)
     panel.add_theme_stylebox_override("panel", style)
     _content.add_child(panel)
@@ -777,7 +796,7 @@ func _tab_boutique() -> void:
 
 func _catalog(title: String, locker: bool) -> void:
     var column := _panel(title)
-    column.add_child(Ui.label("Touche un objet pour l'équiper." if locker else "Les pièces se gagnent en jouant, jamais avec de l'argent réel.", 16, Color(0.72, 0.86, 1.0)))
+    column.add_child(Ui.label("Touche un objet pour l'équiper." if locker else "Les pièces se gagnent en jouant, jamais avec de l'argent réel.", 16, Ui.MUTED))
     var list := _scroll(column)
     for kind: Array in [["PERSONNAGES", Skins.LIST, "skin", "skins"], ["PLANEURS", Gliders.LIST, "glider", "gliders"]]:
         var ids := []
@@ -786,7 +805,7 @@ func _catalog(title: String, locker: bool) -> void:
                 ids.append(id)
         if ids.is_empty():
             continue
-        list.add_child(Ui.label(kind[0], 22, Ui.CYAN, true))
+        list.add_child(Ui.label(kind[0], 22, Ui.PAPER, true))
         var grid := GridContainer.new()
         grid.columns = 4 if get_viewport().get_visible_rect().size.x > 1400 else 3
         grid.add_theme_constant_override("h_separation", 10)
@@ -802,15 +821,15 @@ func _item_card(id: String, kind: Array, locker: bool) -> Button:
     var info: Dictionary = kind[1][id]
     var tint: Color = Items.RARITY[info["rarity"]]["color"]
     var equipped: bool = Save.data[kind[2]] == id
-    var card := Ui.button("", 18, tint.darkened(0.62), _click, Color.WHITE, 0.0, Color.WHITE if equipped else tint)
+    var card := Ui.button("", 18, Ui.PAPER if equipped else tint.darkened(0.15), _click)
     card.custom_minimum_size = Vector2(172, 206)
     card.clip_contents = true
     card.mouse_filter = Control.MOUSE_FILTER_PASS
     var glow := TextureRect.new()
     var gradient := GradientTexture2D.new()
     var ramp := Gradient.new()
-    ramp.set_color(0, Color(tint, 0.75))
-    ramp.set_color(1, Color(tint.darkened(0.6), 0.2))
+    ramp.set_color(0, tint.lerp(Color(0.25, 0.27, 0.4), 0.25))
+    ramp.set_color(1, tint.darkened(0.62))
     gradient.gradient = ramp
     gradient.fill = GradientTexture2D.FILL_RADIAL
     gradient.fill_from = Vector2(0.5, 0.45)
@@ -818,6 +837,7 @@ func _item_card(id: String, kind: Array, locker: bool) -> Button:
     glow.texture = gradient
     glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+    glow.offset_bottom = -6
     glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
     card.add_child(glow)
     var art := TextureRect.new()
@@ -829,14 +849,14 @@ func _item_card(id: String, kind: Array, locker: bool) -> Button:
     art.mouse_filter = Control.MOUSE_FILTER_IGNORE
     card.add_child(art)
     var strip := ColorRect.new()
-    strip.color = Color(0.02, 0.05, 0.16, 0.85)
+    strip.color = Color(0.07, 0.075, 0.13, 0.9)
     strip.anchor_right = 1.0
     strip.anchor_top = 1.0
     strip.anchor_bottom = 1.0
     strip.offset_top = -50
     strip.offset_left = 3
     strip.offset_right = -3
-    strip.offset_bottom = -3
+    strip.offset_bottom = -6
     strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
     card.add_child(strip)
     var label := Ui.label(info["name"], 18, Color.WHITE, true)
@@ -877,7 +897,7 @@ func _offer(id: String, kind: Array) -> void:
     var price: int = info["price"]
     var panel := PanelContainer.new()
     panel.name = "Offre"
-    var style := Ui.box(Color(0.03, 0.09, 0.28, 0.92), 0.0, 12, Items.RARITY[info["rarity"]]["color"], 2)
+    var style := Ui.box(Ui.INK, 16)
     style.set_content_margin_all(16)
     panel.add_theme_stylebox_override("panel", style)
     _anchor(panel, 0.0, 1.0, Rect2(48, -206, 400, 170))
@@ -886,9 +906,9 @@ func _offer(id: String, kind: Array) -> void:
     column.add_theme_constant_override("separation", 6)
     panel.add_child(column)
     column.add_child(Ui.label(info["name"], 30, Color.WHITE, true))
-    column.add_child(Ui.label(info["text"], 16, Color(0.78, 0.9, 1.0)))
+    column.add_child(Ui.label(info["text"], 16, Ui.MUTED))
     var enough := int(Save.data["coins"]) >= price
-    var buy := Ui.button("ACHETER  –  %d" % price if enough else "IL MANQUE %d PIÈCES" % (price - int(Save.data["coins"])), 22, Ui.YELLOW if enough else Color(0.3, 0.34, 0.45), func() -> void:
+    var buy := Ui.button("ACHETER  –  %d" % price if enough else "IL MANQUE %d PIÈCES" % (price - int(Save.data["coins"])), 22, Ui.YELLOW if enough else Color(0.3, 0.31, 0.38), func() -> void:
         if int(Save.data["coins"]) < price or id in Save.data[kind[3]]:
             return
         Save.data["coins"] = int(Save.data["coins"]) - price
@@ -914,7 +934,7 @@ func _quest_card(id: String) -> PanelContainer:
     var goal := _goal(id)
     var count := int(Save.data["quests"][id]["count"])
     var card := PanelContainer.new()
-    var style := Ui.box(Color(0.03, 0.09, 0.28, 0.85), 0.0, 10, Color(Ui.CYAN, 0.4), 2)
+    var style := Ui.box(Ui.INK, 10)
     style.set_content_margin_all(13)
     card.add_theme_stylebox_override("panel", style)
     card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -926,21 +946,14 @@ func _quest_card(id: String) -> PanelContainer:
     text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(text)
     row.add_child(Ui.label("+%d" % (int(Save.QUESTS[id]["coins"]) * int(Save.data["quests"][id]["step"])), 19, Ui.YELLOW, true))
-    var bar := ProgressBar.new()
-    bar.max_value = goal
-    bar.value = count
-    bar.show_percentage = false
-    bar.custom_minimum_size.y = 14
-    bar.add_theme_stylebox_override("background", Ui.box(Color(0.0, 0.02, 0.1, 0.8), 0.0, 7))
-    bar.add_theme_stylebox_override("fill", Ui.box(Ui.CYAN, 0.0, 7))
-    column.add_child(bar)
-    column.add_child(Ui.label("%d / %d" % [count, goal], 13, Color(0.7, 0.85, 1.0)))
+    column.add_child(_meter(count, goal, 8, Ui.YELLOW))
+    column.add_child(Ui.label("%d / %d" % [count, goal], 13, Ui.MUTED))
     return card
 
 
 func _tab_defis() -> void:
     var column := _panel("DÉFIS")
-    column.add_child(Ui.label("Chaque défi réussi revient plus dur, avec plus de pièces.", 16, Color(0.72, 0.86, 1.0)))
+    column.add_child(Ui.label("Chaque défi réussi revient plus dur, avec plus de pièces.", 16, Ui.MUTED))
     var list := _scroll(column)
     for id: String in Save.QUESTS:
         list.add_child(_quest_card(id))
@@ -951,14 +964,7 @@ func _tab_carriere() -> void:
     var data := Save.data
     var xp := int(data["xp"]) % 500
     column.add_child(Ui.label("Niveau %d   –   %d / 500 XP" % [Save.level(), xp], 22, Ui.CYAN))
-    var bar := ProgressBar.new()
-    bar.max_value = 500
-    bar.value = xp
-    bar.show_percentage = false
-    bar.custom_minimum_size.y = 18
-    bar.add_theme_stylebox_override("background", Ui.box(Color(0.0, 0.02, 0.1, 0.8), 0.0, 9))
-    bar.add_theme_stylebox_override("fill", Ui.box(Color(0.6, 0.35, 1.0), 0.0, 9))
-    column.add_child(bar)
+    column.add_child(_meter(xp, 500, 12, Ui.YELLOW))
     var grid := GridContainer.new()
     grid.columns = 2
     grid.add_theme_constant_override("h_separation", 12)
@@ -967,14 +973,14 @@ func _tab_carriere() -> void:
     var games := maxi(1, int(data["games"]))
     for stat: Array in [["Parties jouées", str(int(data["games"]))], ["Victoires", str(int(data["wins"]))], ["Éliminations", str(int(data["elims"]))], ["Record en une partie", str(int(data["best"]))], ["Taux de victoire", "%d %%" % (100 * int(data["wins"]) / games)], ["Moyenne d'élims", "%.1f" % (float(data["elims"]) / games)]]:
         var card := PanelContainer.new()
-        var style := Ui.box(Color(0.06, 0.18, 0.45, 0.85), 0.0, 10)
+        var style := Ui.box(Ui.TILE, 10)
         style.set_content_margin_all(14)
         card.add_theme_stylebox_override("panel", style)
         card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         var cell := VBoxContainer.new()
         card.add_child(cell)
         cell.add_child(Ui.label(stat[1], 38, Color.WHITE, true))
-        cell.add_child(Ui.label(stat[0], 16, Color(0.72, 0.86, 1.0)))
+        cell.add_child(Ui.label(stat[0], 16, Ui.MUTED))
         grid.add_child(card)
 
 
@@ -990,16 +996,86 @@ func _tab_reglages() -> void:
     var names := ["AUTO", "FLUIDE", "BELLE"]
     for i in 3:
         var on := int(Save.data["quality"]) == i
-        var button := Ui.button(names[i], 20, Ui.YELLOW if on else Color(0.08, 0.26, 0.6), func() -> void:
+        var button := Ui.button(names[i], 20, Ui.YELLOW if on else Ui.TILE, func() -> void:
             _click()
             Save.data["quality"] = i
             _open("reglages"), Ui.NAVY if on else Color.WHITE)
         button.custom_minimum_size = Vector2(150, 54)
         row.add_child(button)
-    column.add_child(Ui.label("« Fluide » est conseillé sur un petit téléphone.", 15, Color(0.72, 0.86, 1.0)))
-    column.add_child(Ui.label("Commandes PC", 22, Ui.CYAN, true))
-    for line: String in ["ZQSD : bouger        Espace : sauter, planer ou piquer", "Clic gauche : tirer        Clic droit : viser", "A : grappin        Shift : dash        F : onde de choc", "C : pont        V : rempart        X : pilier de lumière", "E : ouvrir, ramasser        R : recharger        M : carte", "1 à 5 ou molette : changer d'objet"]:
-        column.add_child(Ui.label(line, 17))
+    column.add_child(Ui.label("« Fluide » est conseillé sur un petit téléphone.", 15, Ui.MUTED))
+    column.add_child(Ui.label("Commandes PC", 22, Ui.PAPER, true))
+    var keys := GridContainer.new()
+    keys.columns = 4
+    keys.add_theme_constant_override("h_separation", 12)
+    keys.add_theme_constant_override("v_separation", 8)
+    column.add_child(keys)
+    for pair: Array in [["ZQSD", "Bouger"], ["Maj", "Sprinter"], ["Espace", "Sauter, planer, piquer"], ["Clics", "Tirer et viser"], ["A", "Grappin"], ["G", "Dash"], ["F", "Onde de choc"], ["T", "Relique"], ["C", "Pont"], ["V", "Rempart"], ["X", "Pilier de lumière"], ["E", "Ouvrir, ramasser"], ["R", "Recharger"], ["M", "Carte"], ["1 à 5", "Choisir un objet"], ["Échap", "Libérer la souris"]]:
+        var cap := PanelContainer.new()
+        var style := Ui.box(Ui.TILE, 7)
+        style.border_color = Ui.TILE.darkened(0.35)
+        style.border_width_bottom = 3
+        style.content_margin_left = 10
+        style.content_margin_right = 10
+        cap.add_theme_stylebox_override("panel", style)
+        var name := Ui.label(pair[0], 16, Ui.PAPER, true)
+        name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        cap.add_child(name)
+        cap.custom_minimum_size.x = 72
+        keys.add_child(cap)
+        var use := Ui.label(pair[1], 16, Ui.MUTED)
+        use.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        keys.add_child(use)
+    column.add_child(_note("Au tactile : pousse le stick au-delà du cercle, vers le haut, pour sprinter.", 15, Ui.MUTED))
+
+
+# --- Reliques et contrées ---
+
+func _tab_reliques() -> void:
+    var column := _panel("RELIQUES CÉLESTES")
+    column.add_child(_note("Une seule à la fois, portée sur toi. On les trouve dans les sanctuaires, sous une colonne de lumière, et parfois dans les coffres.", 16, Ui.MUTED))
+    var list := _scroll(column)
+    for id: String in Reliques.ORDER:
+        var info: Dictionary = Reliques.LIST[id]
+        var card := PanelContainer.new()
+        var style := Ui.box(Ui.TILE, 14)
+        style.border_color = info["color"]
+        style.border_width_left = 5
+        style.set_content_margin_all(8)
+        card.add_theme_stylebox_override("panel", style)
+        card.mouse_filter = Control.MOUSE_FILTER_PASS
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 14)
+        card.add_child(row)
+        var art := TextureRect.new()
+        art.texture = load("res://assets/images/icone_%s.png" % id)
+        art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        art.custom_minimum_size = Vector2(76, 76)
+        art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+        row.add_child(art)
+        var words := VBoxContainer.new()
+        words.alignment = BoxContainer.ALIGNMENT_CENTER
+        words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        words.add_theme_constant_override("separation", 0)
+        row.add_child(words)
+        words.add_child(Ui.label(info["name"], 22, (info["color"] as Color).lightened(0.3), true))
+        words.add_child(_note(info["text"], 16, Ui.PAPER))
+        row.add_child(Ui.label("%d s" % info["wait"], 17, Ui.MUTED))
+        list.add_child(card)
+    list.add_child(Ui.label("Les contrées", 24, Ui.PAPER, true))
+    for q: Array in [["Prairies", "prairie"], ["Forges et volcan", "braise"], ["Mer de Glace", "givre"], ["Canyon des Vents", "sable"], ["Marais Lumineux", "marais"], ["Bois Brumeux", "brume"], ["Néo-Cité", "neon"], ["Plaine d'Orage", "orage"], ["Jardins Suspendus", "vide"], ["Lac Miroir", "lagon"], ["Ossuaire des Géantes", "os"], ["Ruines", "ruines"], ["Observatoire", "nuit"]]:
+        var line := HBoxContainer.new()
+        line.add_theme_constant_override("separation", 12)
+        var dot := ColorRect.new()
+        dot.color = (Biomes.LIST[q[1]]["bas"] as Color).lerp(Biomes.LIST[q[1]]["sol"][0], 0.4)
+        dot.custom_minimum_size = Vector2(8, 24)
+        line.add_child(dot)
+        var name := Ui.label(q[0], 17, Ui.PAPER, true)
+        name.custom_minimum_size.x = 200
+        line.add_child(name)
+        var rule := _note(Biomes.LIST[q[1]]["regle"], 15, Ui.MUTED)
+        rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        line.add_child(rule)
+        list.add_child(line)
 
 
 func _slider(column: VBoxContainer, text: String, key: String, low: float, high: float) -> void:

@@ -56,6 +56,7 @@ const FLATS := [
     [STORM, 28.0, 44.0, 0.85], [STARS, 24.0, 40.0, 1.0], [CANYON, 34.0, 50.0, 0.9], [DESERT, 26.0, 44.0, 0.6],
 ]
 const CELL := 45.0
+const SIGHT := 150.0
 const WHITE := Color(0.9, 0.92, 0.95)
 const CYAN := Color(0.25, 0.9, 1.0)
 const PINK := Color(1.0, 0.35, 0.75)
@@ -81,6 +82,8 @@ var _trunks: Array[Vector4] = []
 var _homes: Array[Vector3] = []   # x, z et rayon des maisons
 var _flames: Array[Transform3D] = []
 var _spinners: Array[Node3D] = []
+var _far: Array[Array] = []
+var _low := false
 var _wind_axis := Vector2.from_angle(0.5)
 
 
@@ -106,6 +109,8 @@ func build(light := false, fresh := false) -> void:
                 _spinners.append(node)
             if light and node.has_meta("herbe"):
                 node.multimesh.visible_instance_count = int(node.multimesh.instance_count * 0.3)
+            if light and node is MultiMeshInstance3D and node.multimesh.mesh is ArrayMesh:
+                _far.append([node, node.visibility_range_end])
         return
     _rng.seed = 11
     add_child(_body)
@@ -139,6 +144,16 @@ func build(light := false, fresh := false) -> void:
     _flush()
     _wind()
     _fires()
+
+
+# Qualité légère : au sol, le décor lointain n'est pas dessiné ; vu du ciel, tout réapparaît.
+func sight(low: bool) -> void:
+    if low == _low:
+        return
+    _low = low
+    for row: Array in _far:
+        var full: float = row[1]
+        row[0].visibility_range_end = full if not low else (SIGHT if full == 0.0 else full * 0.55)
 
 
 # Écarte le butin tombé dans un tronc ou un rocher.
@@ -1835,7 +1850,7 @@ func _prop_mesh(kind: String) -> ArrayMesh:
 func _flush() -> void:
     for key: Vector2i in _kits:
         var node := MeshInstance3D.new()
-        node.mesh = _kits[key].commit()
+        node.mesh = _kits[key].commit(true)
         add_child(node)
     var meshes := {}
     var small := ["herbe", "fleurs", "fougere", "champignon", "tournesol", "buisson", "banc", "cloture", "parasol", "buisson_roux", "herbe_doree", "herbe_violette", "herbe_bleue", "herbe_seche", "roseau"]

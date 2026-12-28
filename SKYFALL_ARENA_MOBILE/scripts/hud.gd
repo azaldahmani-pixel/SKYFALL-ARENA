@@ -5,17 +5,21 @@ const Ui := preload("res://scripts/ui.gd")
 const Items := preload("res://scripts/items.gd")
 const Island := preload("res://scripts/island.gd")
 const Piece := preload("res://scripts/piece.gd")
+const Reliques := preload("res://scripts/reliques.gd")
 const Net := preload("res://scripts/reseau.gd")
 const MINI_SPAN := 230.0      # mètres visibles sur la mini-carte
 const FORGE := ["pont", "rempart", "pilier"]
 const LOOK_SPEED := 0.0052
 const CYAN := Ui.CYAN
-const BLUE := Color(0.25, 0.62, 1.0)
+const BLUE := Color(0.38, 0.68, 1.0)
+const GOLD := Color(1.0, 0.76, 0.3)
+const GREEN := Color(0.46, 0.83, 0.42)
 
 var game: Node3D
 var touch := false
 var stick := Vector2.ZERO
 var firing := false
+var sprint := false
 var hurt := 0.0
 var big_map := false
 
@@ -44,6 +48,10 @@ var _end: Control
 var _health_shown := 100.0
 var _again: Button
 var _wind := 0.0
+var _glyphs := {}
+var _margin := Vector2.ZERO   # encoches à gauche et à droite de l'écran
+var _vignette: GradientTexture2D
+var _breath := 0.0            # visibilité de la jauge d'endurance
 
 
 func _ready() -> void:
@@ -52,35 +60,64 @@ func _ready() -> void:
     touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
     if not touch:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-    for id: String in ["pistolet", "pompe", "assaut", "sniper", "kit", "mini", "gros"]:
+    texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+    for id: String in ["tir", "viser", "saut", "dash", "grappin", "onde", "recharge", "pont", "rempart", "pilier", "sprint", "main", "relique", "temps", "vivants", "elim", "piquer", "planer"]:
+        _glyphs[id] = Ui.icon(id)
+    var ramp := Gradient.new()
+    ramp.set_color(0, Color(1, 1, 1, 0))
+    ramp.set_color(1, Color(1, 1, 1, 1))
+    ramp.set_offset(0, 0.55)
+    _vignette = GradientTexture2D.new()
+    _vignette.gradient = ramp
+    _vignette.width = 128
+    _vignette.height = 128
+    _vignette.fill = GradientTexture2D.FILL_RADIAL
+    _vignette.fill_from = Vector2(0.5, 0.5)
+    _vignette.fill_to = Vector2(1.0, 1.0)
+    get_viewport().size_changed.connect(_fit)
+    _fit()
+    for id: String in ["pistolet", "pompe", "assaut", "sniper", "kit", "mini", "gros"] + Reliques.ORDER:
         _icons[id] = load("res://assets/images/icone_%s.png" % id)
     _map = load("res://assets/images/carte.jpg")
 
 
 # ---------- Tactile ----------
 
+# Laisse libres les encoches et coins arrondis des téléphones.
+func _fit() -> void:
+    _margin = Vector2.ZERO
+    if not OS.has_feature("mobile"):
+        return
+    var window := Vector2(DisplayServer.window_get_size())
+    var safe := DisplayServer.get_display_safe_area()
+    if window.x > 0.0 and safe.size.x > 0:
+        var unit := get_viewport_rect().size.x / window.x
+        _margin = Vector2(clampf(safe.position.x * unit, 0.0, 90.0), clampf((window.x - safe.end.x) * unit, 0.0, 90.0))
+
+
 func buttons() -> Dictionary:
-    var s := size
+    var r := size.x - _margin.y
+    var l := _margin.x
+    var b := size.y
     return {
-        "tir": [Vector2(s.x - 135, s.y - 150), 66.0, "FEU"],
-        "viser": [Vector2(s.x - 115, s.y - 285), 42.0, "VISER"],
-        "saut": [Vector2(s.x - 262, s.y - 82), 46.0, "SAUT"],
-        "dash": [Vector2(s.x - 268, s.y - 190), 38.0, "DASH"],
-        "grappin": [Vector2(s.x - 222, s.y - 298), 47.0, "GRAPPIN"],
-        "onde": [Vector2(s.x - 365, s.y - 135), 36.0, "ONDE"],
-        "recharge": [Vector2(s.x - 350, s.y - 235), 32.0, "RECH."],
-        "pont": [Vector2(70, s.y - 330), 36.0, "PONT"],
-        "rempart": [Vector2(158, s.y - 330), 36.0, "REMPART"],
-        "pilier": [Vector2(246, s.y - 330), 36.0, "PILIER"],
+        "tir": [Vector2(r - 142, b - 162), 62.0],
+        "viser": [Vector2(r - 122, b - 294), 40.0],
+        "saut": [Vector2(r - 262, b - 76), 44.0],
+        "grappin": [Vector2(r - 258, b - 198), 42.0],
+        "dash": [Vector2(r - 226, b - 304), 36.0],
+        "onde": [Vector2(r - 358, b - 142), 34.0],
+        "recharge": [Vector2(r - 350, b - 232), 30.0],
+        "relique": [Vector2(r - 118, b - 392), 42.0],
+        "pont": [Vector2(l + 62, b - 330), 35.0],
+        "rempart": [Vector2(l + 146, b - 330), 35.0],
+        "pilier": [Vector2(l + 230, b - 330), 35.0],
     }
 
 
 func slot_rect(i: int) -> Rect2:
-    var w := 78.0
-    var y := size.y - 96.0
     if touch:
-        return Rect2(size.x / 2.0 - 205 + i * 82.0 - 20.0, y, w, w)
-    return Rect2(size.x - 440 + i * 84.0, y, w, w)
+        return Rect2(size.x / 2.0 - 199 + i * 80.0, size.y - 88.0, 76, 74)
+    return Rect2(size.x - 434 + i * 82.0, size.y - 104.0, 78, 78)
 
 
 func action_rect() -> Rect2:
@@ -97,13 +134,16 @@ func _input(event: InputEvent) -> void:
             _release(event.index)
     elif event is InputEventScreenDrag and _fingers.has(event.index):
         if _fingers[event.index] == "stick":
-            stick = ((event.position - _stick_origin) / 78.0).limit_length(1.0)
+            var pull: Vector2 = (event.position - _stick_origin) / 78.0
+            stick = pull.limit_length(1.0)
+            # Pousser au-delà du cercle, vers l'avant : sprint
+            sprint = pull.y < -1.2 and absf(pull.x) < -pull.y
         else:
             game.player.look(event.relative * LOOK_SPEED)
 
 
 func mini_rect() -> Rect2:
-    return Rect2(size.x - 198, 20, 176, 176)
+    return Rect2(size.x - _margin.y - 190, 18, 170, 170)
 
 
 func _press(index: int, pos: Vector2) -> void:
@@ -121,7 +161,7 @@ func _press(index: int, pos: Vector2) -> void:
             game.player.select(i)
             return
     var all := buttons()
-    var ground: bool = game.player.state in ["sol", "grappin"]
+    var ground: bool = game.player.state in ["sol", "grappin", "ailes"]
     for id: String in all:
         if not ground and id != "saut":
             continue
@@ -144,6 +184,7 @@ func _release(index: int) -> void:
     _fingers.erase(index)
     if role == "stick":
         stick = Vector2.ZERO
+        sprint = false
     elif role == "tir":
         firing = false
 
@@ -164,7 +205,7 @@ func place(text: String, rule := "", tint := Color.WHITE) -> void:
     _rule = rule
     _rule_tint = tint
     _place = text
-    _place_time = 3.0
+    _place_time = 4.2
 
 
 func eliminated(text: String) -> void:
@@ -203,6 +244,7 @@ func hit_from(pos: Vector3) -> void:
 func _process(delta: float) -> void:
     hurt = maxf(0.0, hurt - delta * 2.5)
     _hit_time = maxf(0.0, _hit_time - delta)
+    _breath = move_toward(_breath, 1.0 if game.player.stamina < game.player.STAMINA else 0.0, delta * 3.0)
     _toast_time = maxf(0.0, _toast_time - delta)
     _banner_time = maxf(0.0, _banner_time - delta)
     _place_time = maxf(0.0, _place_time - delta)
@@ -231,57 +273,79 @@ func _text(pos: Vector2, text: String, font_size: int, color := Color.WHITE, ali
         pos.x -= width / 2.0
     elif align == HORIZONTAL_ALIGNMENT_RIGHT:
         pos.x -= width
-    draw_string_outline(font, pos, text, align, width, font_size, 6, Color(0.01, 0.03, 0.12, 0.75 * color.a))
+    draw_string_outline(font, pos, text, align, width, font_size, 5, Color(0.04, 0.04, 0.08, 0.62 * color.a))
     draw_string(font, pos, text, align, width, font_size, color)
 
 
-func _slant(rect: Rect2, color: Color, lean := 8.0) -> void:
-    if rect.size.x < 0.5:
+# Forme maison : coins haut gauche et bas droit coupés.
+func _shape(rect: Rect2, cut: float) -> PackedVector2Array:
+    var a := rect.position
+    var b := rect.end
+    cut = minf(cut, minf(rect.size.x, rect.size.y) * 0.5)
+    return PackedVector2Array([a + Vector2(cut, 0), Vector2(b.x, a.y), b - Vector2(0, cut), b - Vector2(cut, 0), Vector2(a.x, b.y), a + Vector2(0, cut)])
+
+
+func _plate(rect: Rect2, color: Color, cut := 10.0, edge := Color.TRANSPARENT, width := 2.0) -> void:
+    if rect.size.x < 1.0 or color.a <= 0.0:
         return
-    draw_colored_polygon(PackedVector2Array([rect.position + Vector2(lean, 0), Vector2(rect.end.x + lean, rect.position.y), rect.end - Vector2(0, 0), Vector2(rect.position.x, rect.end.y)]), color)
+    var points := _shape(rect, cut)
+    draw_colored_polygon(points, color)
+    if edge.a > 0.0:
+        points.append(points[0])
+        points.append(points[1])
+        draw_polyline(points, edge, width, true)
 
 
-func _bar(rect: Rect2, value: float, ghost: float, color: Color) -> void:
-    _slant(rect.grow(3), Color(0.02, 0.05, 0.15, 0.72))
-    _slant(Rect2(rect.position, Vector2(rect.size.x * ghost / 100.0, rect.size.y)), Color(1, 1, 1, 0.45))
-    _slant(Rect2(rect.position, Vector2(rect.size.x * value / 100.0, rect.size.y)), color)
-    _slant(Rect2(rect.position, Vector2(rect.size.x * value / 100.0, rect.size.y * 0.36)), Color(1, 1, 1, 0.2))
-    for k in range(1, 4):
-        var x := rect.position.x + rect.size.x * k / 4.0
-        draw_line(Vector2(x + 8, rect.position.y), Vector2(x, rect.end.y), Color(0.02, 0.05, 0.15, 0.4), 2.0)
+func _glyph(id: String, at: Vector2, side: float, color := Color.WHITE) -> void:
+    draw_texture_rect(_glyphs[id], Rect2(at - Vector2.ONE * side / 2.0, Vector2.ONE * side), false, color)
+
+
+# Part de disque sombre qui se vide pendant une attente (t : part restante).
+func _pie(at: Vector2, r: float, t: float, color: Color) -> void:
+    if t <= 0.01:
+        return
+    var points := PackedVector2Array([at])
+    var n := maxi(3, int(36 * t))
+    for k in n + 1:
+        points.append(at + Vector2.from_angle(-PI / 2.0 - TAU * t * (1.0 - k / float(n))) * r)
+    draw_colored_polygon(points, color)
+
+
+func _veil(color: Color) -> void:
+    if color.a > 0.01:
+        draw_texture_rect(_vignette, Rect2(Vector2.ZERO, size), false, color)
 
 
 func _draw() -> void:
     var player: Node3D = game.player
     var center := size / 2.0
-    if hurt > 0.0:
-        for k in 6:
-            draw_rect(Rect2(Vector2.ONE * k * 7, size - Vector2.ONE * k * 14), Color(1, 0.1, 0.2, hurt * 0.4 * (1.0 - k / 6.0)), false, 8.0)
-    if player.alive and not game.finished:
+    if player.alive and not game.finished and not _end:
         if player.scoped():
             _scope(center)
-        if game.is_outside(player.global_position):
-            draw_rect(Rect2(Vector2.ZERO, size), Color(0.45, 0.12, 1.0, 0.17))
-            _text(Vector2(center.x, 185), "HORS DE LA ZONE !", 30, Color(1, 0.5, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 700, true)
+        var outside: bool = game.is_outside(player.global_position)
+        if outside:
+            _veil(Color(0.55, 0.22, 1.0, 0.75))
+            _plate(Rect2(center.x - 150, 158, 300, 38), Color(0.4, 0.16, 0.75, 0.9), 10)
+            _text(Vector2(center.x, 185), "REJOINS LA ZONE", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300, true)
+        if player.veiled():
+            _veil(Color(0.45, 0.2, 0.8, 0.5))
+        if player.danger == "gel":
+            _veil(Color(0.7, 0.9, 1.0, 0.7))
+        _veil(Color(0.9, 0.08, 0.1, clampf(hurt * 0.5 + maxf(0.0, 0.3 - player.health / 100.0) * (1.2 + 0.5 * sin(Time.get_ticks_msec() * 0.006)), 0.0, 0.8)))
         _markers(player)
-        if player.state in ["sol", "grappin"]:
+        if player.state in ["sol", "grappin", "ailes", "comete"]:
             _crosshair(center, player)
         else:
             _flight(center, player)
         _damage_arcs(center, player)
         _vitals(player)
-        _forge(player)
         _slots(player)
         _progress(center, player)
         if touch:
             _touch_controls(player)
         else:
             _keys(player)
-        if not _action.is_empty():
-            var rect := action_rect()
-            _slant(rect, Color(0.02, 0.06, 0.18, 0.85), 12)
-            _slant(Rect2(rect.position, Vector2(7, rect.size.y)), _action.get("color", Ui.YELLOW), 12)
-            _text(rect.get_center() + Vector2(8, 8), ("" if touch else "[E]  ") + _action["text"], 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 330)
+        _offer(player)
     for n in _numbers:
         var camera: Camera3D = player.camera
         var at: Vector3 = n["at"]
@@ -292,23 +356,72 @@ func _draw() -> void:
         _text(camera.unproject_position(at) + Vector2(0, -t * 55.0), str(roundi(n["amount"])), int((34 if n["big"] else 25) * pop), Color(n["color"], minf(1.0, (0.9 - t) * 3.0)), HORIZONTAL_ALIGNMENT_CENTER, 200, true)
     if _end:
         return
+    if not big_map:
+        _feed_list()
+        _news(center)
     _minimap(player)
-    _feed_list()
+
+
+# Invitation à ramasser, ouvrir, échanger.
+func _offer(_player: Node3D) -> void:
+    if _action.is_empty():
+        return
+    var rect := action_rect()
+    var tint: Color = _action.get("color", Ui.YELLOW)
+    var text: String = _action["text"]
+    var font := Ui.text_font()
+    var w := minf(460.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 92.0)
+    rect = Rect2(size.x / 2.0 - w / 2.0, rect.position.y, w, rect.size.y)
+    _plate(rect, Ui.INK, 12)
+    _plate(Rect2(rect.position, Vector2(50, rect.size.y)), tint, 12)
+    if touch:
+        _glyph("main", rect.position + Vector2(25, rect.size.y / 2.0), 28, Ui.NAVY)
+    else:
+        draw_string(Ui.title_font(), rect.position + Vector2(0, 35), "E", HORIZONTAL_ALIGNMENT_CENTER, 50, 25, Ui.NAVY)
+    draw_string(font, rect.position + Vector2(66, 33), text, HORIZONTAL_ALIGNMENT_LEFT, w - 74, 20, Ui.PAPER)
+
+
+# Annonces : lieu, message, bannière, élimination, butin ramassé.
+func _news(center: Vector2) -> void:
     for i in _gains.size():
-        _text(Vector2(center.x + 190, center.y + 60 + i * 24), _gains[i]["text"], 18, Color(_gains[i]["color"], minf(1.0, _gains[i]["time"])))
-    if _place_time > 0.0:
-        _text(Vector2(center.x, 128), _place.to_upper(), 38, Color(1, 1, 1, minf(1.0, _place_time)), HORIZONTAL_ALIGNMENT_CENTER, 800, true)
+        var a := minf(1.0, _gains[i]["time"])
+        var row := Rect2(center.x + 96, center.y + 40 + i * 30, 0, 26)
+        var text: String = _gains[i]["text"]
+        row.size.x = Ui.text_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 26
+        _plate(row, Color(Ui.INK, 0.7 * a), 7)
+        draw_rect(Rect2(row.position + Vector2(0, 7), Vector2(3, 19)), Color(_gains[i]["color"], a))
+        draw_string(Ui.text_font(), row.position + Vector2(13, 19), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(Ui.PAPER, a))
+    if _place_time > 0.0 and _banner_time <= 0.0:
+        # Le nom du lieu se déplie, puis sa règle apparaît dessous
+        var a := minf(1.0, _place_time)
+        var open := 1.0 - pow(1.0 - clampf((4.2 - _place_time) * 2.4, 0.0, 1.0), 3.0)
+        var y := 104.0
+        _text(Vector2(center.x, y), _place.to_upper(), 40, Color(Ui.PAPER, a * open), HORIZONTAL_ALIGNMENT_CENTER, 900, true)
+        var half := (Ui.title_font().get_string_size(_place.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x / 2.0 + 12.0) * open
+        draw_rect(Rect2(center.x - half, y + 12, half * 2.0, 4), Color(_rule_tint.lightened(0.15), a))
+        if _rule != "":
+            _text(Vector2(center.x, y + 40), _rule, 18, Color(Ui.PAPER, a * clampf((3.7 - _place_time) * 2.0, 0.0, 1.0)), HORIZONTAL_ALIGNMENT_CENTER, 900)
     if _toast_time > 0.0:
-        _text(Vector2(center.x, 78), _toast, 24, Color(CYAN, minf(1.0, _toast_time * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, 800)
+        var a := minf(1.0, _toast_time * 2.0)
+        var w := Ui.text_font().get_string_size(_toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 48.0
+        var y := 200.0 if _place_time > 0.0 or not game.royale else 60.0
+        _plate(Rect2(center.x - w / 2.0, y, w, 36), Color(Ui.INK, 0.86 * a), 10)
+        draw_string(Ui.text_font(), Vector2(center.x - w / 2.0, y + 25), _toast, HORIZONTAL_ALIGNMENT_CENTER, w, 19, Color(Ui.PAPER, a))
     if _banner_time > 0.0:
         var a := minf(1.0, _banner_time * 3.0)
-        _slant(Rect2(center.x - 360, center.y - 165, 720, 92 if _banner[1] == "" else 124), Color(0.02, 0.06, 0.2, 0.62 * a), 26)
-        _text(Vector2(center.x, center.y - 98), _banner[0], 58, Color(Ui.YELLOW, a), HORIZONTAL_ALIGNMENT_CENTER, 900, true)
-        _text(Vector2(center.x, center.y - 60), _banner[1], 22, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, 900)
+        var y := center.y - 170
+        if _banner[1] != "":
+            _plate(Rect2(center.x - 330, y, 660, 118), Color(Ui.INK, 0.8 * a), 22)
+            draw_rect(Rect2(center.x - 330, y + 22, 6, 96), Color(Ui.YELLOW, a))
+        _text(Vector2(center.x, y + 66), _banner[0], 54 if _banner[1] != "" else 84, Color(Ui.PAPER if _banner[1] != "" else Ui.YELLOW, a), HORIZONTAL_ALIGNMENT_CENTER, 900, true)
+        _text(Vector2(center.x, y + 98), _banner[1], 20, Color(Ui.YELLOW, a), HORIZONTAL_ALIGNMENT_CENTER, 900)
     if _kill_time > 0.0:
         var a := minf(1.0, _kill_time * 2.0)
-        _text(Vector2(center.x, center.y + 118), "ÉLIMINATION", 20, Color(Ui.RED, a), HORIZONTAL_ALIGNMENT_CENTER, 500, true)
-        _text(Vector2(center.x, center.y + 150), _kill, 30, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, 500, true)
+        var pop := 1.0 + maxf(0.0, _kill_time - 2.2) * 1.5
+        var w := Ui.title_font().get_string_size(_kill, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+        var y := center.y + 128
+        _glyph("elim", Vector2(center.x - w / 2.0 - 22, y - 9), 34 * pop, Color(Ui.RED, a))
+        _text(Vector2(center.x + 4, y), _kill, 24, Color(Ui.PAPER, a), HORIZONTAL_ALIGNMENT_CENTER, 500, true)
 
 
 func _crosshair(center: Vector2, player: Node3D) -> void:
@@ -378,13 +491,14 @@ func _flight(center: Vector2, player: Node3D) -> void:
                 var from := center + dir * size.y * (0.42 + t * 0.4)
                 draw_line(from, from + dir * (40.0 + 90.0 * t) * rush, Color(1, 1, 1, 0.34 * rush * (1.0 - t)), 2.5, true)
     var line := size.y * (0.6 if touch else 0.7)
-    _slant(Rect2(center.x - 250, line, 500, 42), Color(0.02, 0.06, 0.18, 0.72), 10)
-    _text(Vector2(center.x, line + 28), text, 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 490)
+    var w := Ui.text_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 56.0
+    _plate(Rect2(center.x - w / 2.0, line, w, 40), Ui.INK, 11)
+    draw_string(Ui.text_font(), Vector2(center.x - w / 2.0, line + 27), text, HORIZONTAL_ALIGNMENT_CENTER, w, 19, Ui.PAPER)
     if player.state == "baleine":
         return
     # Altimètre : la ligne jaune marque l'ouverture automatique
-    var bar := Rect2(center.x + 330, center.y - 130, 12, 260)
-    draw_rect(bar.grow(3), Color(0.02, 0.05, 0.15, 0.7))
+    var bar := Rect2(center.x + 300, center.y - 130, 8, 260)
+    draw_rect(bar.grow(3), Ui.INK)
     var level := clampf(player.altitude / 160.0, 0.0, 1.0)
     draw_rect(Rect2(bar.position.x, bar.end.y - bar.size.y * level, bar.size.x, bar.size.y * level), Color(tint, 0.85))
     var open_y: float = bar.end.y - bar.size.y * player.OPENING / 160.0
@@ -393,17 +507,18 @@ func _flight(center: Vector2, player: Node3D) -> void:
 
 
 # Réserve d'énergie de la forge céleste.
-func _forge(player: Node3D) -> void:
-    var x := size.x / 2.0 - 222 if touch else 34.0
-    var y := size.y - 186.0 if touch else size.y - 34.0
-    var gold := Color(1.0, 0.8, 0.3)
+# Réserve d'énergie de la forge céleste : cinq losanges.
+func _forge(player: Node3D, at: Vector2, gap: float) -> void:
     for k in 5:
         var part := clampf((player.energy - k * Piece.COST) / Piece.COST, 0.0, 1.0)
-        var rect := Rect2(x + k * 74.4, y, 70, 9)
-        _slant(rect.grow(2), Color(0.02, 0.05, 0.15, 0.72), 4)
-        if part > 0.0:
-            _slant(Rect2(rect.position, Vector2(rect.size.x * part, rect.size.y)), gold if part >= 1.0 else Color(gold, 0.45), 4)
-    _text(Vector2(x + 390, y + 10), "FORGE", 14, Color(1.0, 0.88, 0.55), HORIZONTAL_ALIGNMENT_LEFT, 90, true)
+        var c := at + Vector2((k - 2) * gap, 0)
+        var r := 8.0
+        draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r - 2), c + Vector2(r + 2, 0), c + Vector2(0, r + 2), c + Vector2(-r - 2, 0)]), Ui.INK)
+        if part >= 1.0:
+            draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), GOLD)
+        elif part > 0.05:
+            r *= part
+            draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), Color(GOLD, 0.5))
 
 
 # Noms des équipiers et fanions.
@@ -419,7 +534,8 @@ func _markers(player: Node3D) -> void:
             continue
         draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -12), p + Vector2(9, -12), p]), BLUE)
         _text(p + Vector2(0, -20), other.display_name, 16, Color(0.7, 0.88, 1.0), HORIZONTAL_ALIGNMENT_CENTER, 200)
-        draw_rect(Rect2(p + Vector2(-26, 3), Vector2(52 * other.health / 100.0, 5)), Color(0.35, 0.95, 0.5))
+        draw_rect(Rect2(p + Vector2(-27, 2), Vector2(54, 6)), Ui.INK)
+        draw_rect(Rect2(p + Vector2(-26, 3), Vector2(52 * other.health / 100.0, 4)), GREEN)
 
 
 func _damage_arcs(center: Vector2, player: Node3D) -> void:
@@ -429,15 +545,36 @@ func _damage_arcs(center: Vector2, player: Node3D) -> void:
         draw_arc(center, 128, angle - 0.28, angle + 0.28, 14, Color(1, 0.2, 0.3, hit["time"] * 0.85), 9.0, true)
 
 
+# Bouclier en quatre segments, vie, puis endurance quand elle sert.
 func _vitals(player: Node3D) -> void:
-    var x := size.x / 2.0 - 222 if touch else 34.0
-    var y := size.y - 168.0 if touch else size.y - 92.0
-    var w := 372.0
-    _bar(Rect2(x, y, w, 17), player.shield, player.shield, BLUE)
+    var w := 396.0 if touch else 330.0
+    var x := size.x / 2.0 - 199 if touch else 28.0
+    var y := size.y - 140.0 if touch else size.y - 72.0
+    _plate(Rect2(x - 5, y - 5, w + 10, 47), Ui.INK, 10)
+    for k in 4:
+        var seg := Rect2(x + k * (w + 4.0) / 4.0, y, (w - 12.0) / 4.0, 9)
+        draw_rect(seg, Color(1, 1, 1, 0.09))
+        var part := clampf((player.shield - k * 25.0) / 25.0, 0.0, 1.0)
+        draw_rect(Rect2(seg.position, Vector2(seg.size.x * part, 9)), BLUE)
+        draw_rect(Rect2(seg.position, Vector2(seg.size.x * part, 3)), Color(1, 1, 1, 0.22))
+    var bar := Rect2(x, y + 13, w, 24)
     var low: bool = player.health < 35.0
-    _bar(Rect2(x, y + 25, w, 21), player.health, maxf(_health_shown, player.health), Color(0.28, 0.86, 0.42) if not low else Color(1.0, 0.3 + 0.15 * sin(Time.get_ticks_msec() * 0.01), 0.35))
-    _text(Vector2(x + w + 18, y + 16), str(ceili(player.shield)), 19, Color(0.65, 0.85, 1.0), HORIZONTAL_ALIGNMENT_LEFT, 80, true)
-    _text(Vector2(x + w + 18, y + 44), str(ceili(player.health)), 23, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 80, true)
+    var tint := GREEN if not low else Ui.CORAL.lerp(Color(1, 0.62, 0.5), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008))
+    draw_rect(bar, Color(1, 1, 1, 0.09))
+    draw_rect(Rect2(bar.position, Vector2(w * maxf(_health_shown, player.health) / 100.0, 24)), Color(1.0, 0.85, 0.75, 0.75))
+    draw_rect(Rect2(bar.position, Vector2(w * player.health / 100.0, 24)), tint)
+    draw_rect(Rect2(bar.position, Vector2(w * player.health / 100.0, 8)), Color(1, 1, 1, 0.16))
+    _text(bar.position + Vector2(9, 19), str(ceili(player.health)), 20, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 80, true)
+    if player.shield > 0.0:
+        _text(bar.position + Vector2(w - 9, 19), "+%d" % ceili(player.shield), 17, Color(0.86, 0.94, 1.0), HORIZONTAL_ALIGNMENT_RIGHT, 80, true)
+    if _breath > 0.0:
+        # Jauge d'endurance : pleine = 10 secondes de course
+        var part: float = player.stamina / player.STAMINA
+        var tone := Ui.CORAL if player.spent else Ui.YELLOW
+        var line := Rect2(x + 26, y - 19, w - 26, 6)
+        _glyph("sprint", Vector2(x + 9, y - 16), 22, Color(tone, _breath))
+        draw_rect(line.grow(2), Color(Ui.INK, 0.8 * _breath))
+        draw_rect(Rect2(line.position, Vector2(line.size.x * part, 6)), Color(tone, _breath))
 
 
 func _slots(player: Node3D) -> void:
@@ -446,35 +583,43 @@ func _slots(player: Node3D) -> void:
         var item: Dictionary = player.slots[i]
         var active: bool = i == player.slot
         if active:
-            rect = rect.grow(5)
-            rect.position.y -= 6
-        var tint: Color = Items.RARITY[item["rarity"]]["color"] if not item.is_empty() else Color(0.4, 0.5, 0.65)
-        draw_rect(rect, Color(0.02, 0.05, 0.16, 0.7))
-        if not item.is_empty():
-            for k in 4:
-                draw_rect(Rect2(rect.position + Vector2(0, rect.size.y * k / 4.0), Vector2(rect.size.x, rect.size.y * (4 - k) / 4.0)), Color(tint, 0.14))
-            var icon: Texture2D = _icons[item["id"]]
-            draw_texture_rect(icon, Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 14)), false)
-            draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 5), Vector2(rect.size.x, 5)), tint)
-            var count: int = item["ammo"] if item["type"] == "arme" else item["count"]
-            _text(rect.end - Vector2(7, 11), str(count), 17, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 60)
-        draw_rect(rect, Color.WHITE if active else Color(tint, 0.5), false, 3.0 if active else 1.5)
-        if not touch:
-            _text(rect.position + Vector2(6, 18), str(i + 1), 14, Color(1, 1, 1, 0.7))
+            rect = rect.grow(3)
+            rect.position.y -= 5
+        if item.is_empty():
+            _plate(rect, Color(Ui.INK, 0.5), 11, Color(1, 1, 1, 0.14), 1.5)
+            continue
+        var tint: Color = Items.RARITY[item["rarity"]]["color"]
+        _plate(rect, Color(tint.darkened(0.62), 0.92), 11)
+        # Reflet diagonal de la couleur de rareté
+        var a := rect.position
+        var b := rect.end
+        draw_colored_polygon(PackedVector2Array([Vector2(a.x, b.y), Vector2(a.x, b.y - rect.size.y * 0.45), Vector2(b.x, a.y + rect.size.y * 0.2), Vector2(b.x, b.y - 11), Vector2(b.x - 11, b.y)]), Color(tint, 0.3))
+        draw_texture_rect(_icons[item["id"]], Rect2(a + Vector2(3, 0), rect.size - Vector2(6, 8)), false)
+        var points := _shape(rect, 11)
+        points.append(points[0])
+        points.append(points[1])
+        draw_polyline(points, Ui.PAPER if active else Color(tint, 0.8), 3.0 if active else 1.5, true)
+        var count: int = item["ammo"] if item["type"] == "arme" else item["count"]
+        _text(b - Vector2(8, 7), str(count) if item["type"] == "arme" else "×%d" % count, 17, Color.WHITE if count > 0 else Ui.RED, HORIZONTAL_ALIGNMENT_RIGHT, 60, true)
+    if not touch:
+        for i in 5:
+            _text(slot_rect(i).position + Vector2(39, 95), str(i + 1), 13, Color(Ui.PAPER, 0.95 if i == player.slot else 0.55), HORIZONTAL_ALIGNMENT_CENTER, 40)
     var held: Dictionary = player.item()
     if held["type"] == "arme":
-        var at := Vector2(size.x - 24, size.y - 118) if not touch else Vector2(size.x / 2.0 + 214, size.y - 193)
-        var text := "%d / %d" % [held["ammo"], Items.WEAPONS[held["id"]]["mag"]]
-        _text(at, text, 27, Color.WHITE if held["ammo"] > 0 else Ui.RED, HORIZONTAL_ALIGNMENT_RIGHT, 300, true)
-        if not touch:
-            _text(at + Vector2(-110, 0), Items.item_name(held), 18, Items.RARITY[held["rarity"]]["color"], HORIZONTAL_ALIGNMENT_RIGHT, 300)
+        var right := slot_rect(4).end.x
+        var y := size.y - 153.0 if touch else size.y - 126.0
+        if touch and _breath > 0.0:
+            y -= 14.0
+        _text(Vector2(right, y), "%d" % Items.WEAPONS[held["id"]]["mag"], 17, Color(Ui.PAPER, 0.7), HORIZONTAL_ALIGNMENT_RIGHT, 80, true)
+        _text(Vector2(right - 30, y), "%d" % held["ammo"], 29, Ui.PAPER if held["ammo"] > 0 else Ui.RED, HORIZONTAL_ALIGNMENT_RIGHT, 80, true)
+        _text(Vector2(right - 84, y - 1), Items.item_name(held), 17, Items.RARITY[held["rarity"]]["color"].lightened(0.2), HORIZONTAL_ALIGNMENT_RIGHT, 300)
 
 
 func _progress(center: Vector2, player: Node3D) -> void:
     var held: Dictionary = player.item()
     var t := -1.0
     var text := ""
-    var color := CYAN
+    var color := Ui.PAPER
     if player.reload_time >= 0.0:
         t = player.reload_time / float(Items.WEAPONS[held["id"]]["reload"])
         text = "Recharge"
@@ -484,78 +629,119 @@ func _progress(center: Vector2, player: Node3D) -> void:
         color = Items.HEALS[held["id"]]["color"]
     if t < 0.0:
         return
-    draw_arc(center, 58, 0, TAU, 48, Color(0.02, 0.05, 0.16, 0.5), 9.0, true)
-    draw_arc(center, 58, -PI / 2.0, -PI / 2.0 + TAU * clampf(t, 0.01, 1.0), 48, color, 7.0, true)
-    _text(center + Vector2(0, 88), text, 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
+    draw_arc(center, 46, 0, TAU, 48, Color(Ui.INK, 0.6), 8.0, true)
+    draw_arc(center, 46, -PI / 2.0, -PI / 2.0 + TAU * clampf(t, 0.01, 1.0), 48, color, 5.0, true)
+    _text(center + Vector2(0, 74), text, 16, Ui.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 300)
 
 
+# Clavier : une tuile par capacité, avec sa touche dessous.
 func _keys(player: Node3D) -> void:
-    var list := [["A", "Grappin", "%d" % player.hooks if player.hooks > 0 else "%d s" % ceili(player.hook_wait), player.hooks > 0], ["SHIFT", "Dash", "" if player.dash_wait <= 0.0 else "%d s" % ceili(player.dash_wait), player.dash_wait <= 0.0], ["F", "Onde", "" if player.wave_wait <= 0.0 else "%d s" % ceili(player.wave_wait), player.wave_wait <= 0.0]]
-    var x := 34.0
+    var y := size.y - 162.0
+    var x := 28.0
+    _relic_badge(player, Vector2(x + 32, y + 22), 32.0, "T")
+    x += 80.0
+    for row: Array in [["grappin", "A", player.hook_wait if player.hooks == 0 else 0.0, player.HOOK_COOLDOWN], ["dash", "G", player.dash_wait, player.DASH_COOLDOWN], ["onde", "F", player.wave_wait, player.WAVE_COOLDOWN]]:
+        _tile(Rect2(x, y, 44, 44), row[0], row[1], row[2], row[3], true)
+        if row[0] == "grappin":
+            for k in player.HOOK_CHARGES:
+                draw_circle(Vector2(x + 34 - k * 9, y + 37), 3.0, Ui.YELLOW if k < player.hooks else Color(1, 1, 1, 0.25))
+        x += 50.0
+    x += 12.0
+    _forge(player, Vector2(x + 72, y - 15), 24.0)
     for k in 3:
-        list.append([["C", "V", "X"][k], ["Pont", "Rempart", "Pilier"][k], "", player.energy >= Piece.COST])
-    for row: Array in list:
-        var ready: bool = row[3]
-        var text: String = "%s  %s %s" % [row[0], row[1], row[2]]
-        var w := 26.0 + Ui.text_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-        _slant(Rect2(x, size.y - 134, w, 28), Color(0.05, 0.3, 0.5, 0.75) if ready else Color(0.05, 0.07, 0.14, 0.7), 7)
-        _text(Vector2(x + 15, size.y - 114), text, 16, Color.WHITE if ready else Color(0.6, 0.65, 0.75))
-        x += w + 10
+        _tile(Rect2(x, y, 44, 44), FORGE[k], ["C", "V", "X"][k], 0.0, 1.0, player.energy >= Piece.COST, GOLD)
+        x += 50.0
+
+
+func _tile(rect: Rect2, id: String, key: String, wait: float, total: float, ready: bool, tint := Color.WHITE) -> void:
+    var on := ready and wait <= 0.0
+    _plate(rect, Color(Ui.TILE, 0.92) if on else Color(Ui.INK, 0.7), 9)
+    _glyph(id, rect.get_center(), 28, tint if on else Color(1, 1, 1, 0.3))
+    if wait > 0.0:
+        draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 4), Vector2(rect.size.x * (1.0 - wait / total) - 4, 4)), Ui.YELLOW)
+        _text(rect.get_center() + Vector2(0, 7), str(ceili(wait)), 19, Ui.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 44, true)
+    _text(Vector2(rect.get_center().x, rect.end.y + 17), key, 13, Color(Ui.PAPER, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 44)
+
+
+# Médaillon de la relique portée.
+func _relic_badge(player: Node3D, at: Vector2, r: float, key: String) -> void:
+    var empty: bool = player.relic.is_empty()
+    var tint: Color = Color(1, 1, 1, 0.3) if empty else Reliques.LIST[player.relic["id"]]["color"]
+    var points := PackedVector2Array()
+    for k in 9:
+        points.append(at + Vector2.from_angle(PI / 8.0 + k * PI / 4.0) * r)
+    draw_colored_polygon(points.slice(0, 8), Color(Ui.INK, 0.6) if empty else Color(tint.darkened(0.6), 0.94))
+    if empty:
+        _glyph("relique", at, r * 0.95, Color(1, 1, 1, 0.28))
+        draw_polyline(points, Color(1, 1, 1, 0.2), 1.5, true)
+    else:
+        var info: Dictionary = Reliques.LIST[player.relic["id"]]
+        var active: bool = player.relic_time > 0.0
+        var waiting: bool = player.relic_wait > 0.0 and not active
+        draw_texture_rect(_icons[player.relic["id"]], Rect2(at - Vector2.ONE * r * 0.86, Vector2.ONE * r * 1.72), false, Color(1, 1, 1, 0.35 if waiting else 1.0))
+        draw_polyline(points, Color(tint, 0.4) if waiting else tint, 3.0, true)
+        if active:
+            draw_arc(at, r + 6, -PI / 2.0, -PI / 2.0 + TAU * player.relic_time / float(info["time"]), 40, Color.WHITE, 4.0, true)
+        elif waiting:
+            draw_arc(at, r + 6, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - player.relic_wait / (float(info["wait"]) + float(info["time"]))), 40, tint, 3.0, true)
+            _text(at + Vector2(0, 8), str(ceili(player.relic_wait)), 23, Ui.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 60, true)
+        else:
+            draw_arc(at, r + 6 + 2.0 * sin(Time.get_ticks_msec() * 0.004), 0, TAU, 40, Color(tint, 0.45), 2.0, true)
+    if key != "":
+        _text(at + Vector2(0, r + 21), key, 13, Color(Ui.PAPER, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 44)
 
 
 func _touch_controls(player: Node3D) -> void:
-    var origin := _stick_origin if _fingers.values().has("stick") else Vector2(155, size.y - 160)
-    draw_circle(origin, 78, Color(0.05, 0.12, 0.3, 0.3))
-    draw_arc(origin, 78, 0, TAU, 48, Color(1, 1, 1, 0.5), 2.5, true)
-    draw_circle(origin + stick * 78.0, 31, Color(1, 1, 1, 0.65))
+    var ground: bool = player.state in ["sol", "grappin", "ailes"]
+    var held_stick: bool = _fingers.values().has("stick")
+    var origin := _stick_origin if held_stick else Vector2(_margin.x + 158, size.y - 156)
+    draw_circle(origin, 78, Color(Ui.INK, 0.3))
+    draw_arc(origin, 78, 0, TAU, 56, Color(1, 1, 1, 0.3), 2.0, true)
+    draw_circle(origin + stick * 78.0, 30, Color(Ui.PAPER, 0.85 if held_stick else 0.55))
+    if ground:
+        # Repère de sprint au-dessus du cercle
+        var tone := Ui.CORAL if player.spent else (Ui.YELLOW if player.sprinting else Color(1, 1, 1, 0.5))
+        var top := origin + Vector2(0, -104)
+        if held_stick:
+            draw_circle(top, 21, Color(Ui.INK, 0.6))
+            draw_arc(top, 21, -PI / 2.0, -PI / 2.0 + TAU * player.stamina / player.STAMINA, 32, tone, 3.0, true)
+            _glyph("sprint", top, 26, tone)
     var waits := {"dash": [player.dash_wait, player.DASH_COOLDOWN], "onde": [player.wave_wait, player.WAVE_COOLDOWN], "grappin": [player.hook_wait if player.hooks == 0 else 0.0, player.HOOK_COOLDOWN]}
-    var tints := {"tir": Color(1.0, 0.36, 0.3), "grappin": Color(0.1, 0.7, 0.85), "viser": Color(0.9, 0.7, 0.2), "pont": Color(0.75, 0.55, 0.15), "rempart": Color(0.75, 0.55, 0.15), "pilier": Color(0.75, 0.55, 0.15)}
     var all := buttons()
-    var ground: bool = player.state in ["sol", "grappin"]
+    if ground:
+        _forge(player, Vector2(_margin.x + 146, size.y - 384), 26.0)
     for id: String in all:
         # En l'air, seul le bouton utile reste affiché
         if not ground and id != "saut":
             continue
         var pos: Vector2 = all[id][0]
         var r: float = all[id][1]
-        var wait: Array = waits.get(id, [0.0, 1.0])
-        if id in FORGE and player.energy < Piece.COST:
-            draw_circle(pos, r, Color(0.1, 0.1, 0.16, 0.4))
-            draw_arc(pos, r, 0, TAU, 40, Color(1, 1, 1, 0.3), 2.5, true)
-            _text(pos + Vector2(0, 5), all[id][2], 12, Color(1, 1, 1, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 90)
+        if id == "relique":
+            _relic_badge(player, pos, r, "")
             continue
-        var tint: Color = tints.get(id, Color(0.16, 0.36, 0.68))
-        var held: bool = _fingers.values().has(id) or id == "viser" and player.aiming
-        draw_circle(pos, r, Color(tint, 0.3 if wait[0] > 0.0 else (0.85 if held else 0.55)))
-        draw_arc(pos, r, 0, TAU, 40, Color(1, 1, 1, 0.3 if wait[0] > 0.0 else 0.85), 2.5, true)
-        if wait[0] > 0.0:
-            draw_arc(pos, r, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - wait[0] / wait[1]), 32, CYAN, 5.0, true)
-        var label: String = str(ceili(wait[0])) if wait[0] > 0.0 else all[id][2]
-        if id == "tir" and player.item()["type"] == "soin":
-            label = "UTILISER"
+        var wait: Array = waits.get(id, [0.0, 1.0])
+        var idle: bool = wait[0] > 0.0 or id in FORGE and player.energy < Piece.COST
+        var pressed: bool = _fingers.values().has(id) or id == "viser" and player.aiming
+        var fill := Color(Ui.CORAL, 0.86) if id == "tir" else Color(Ui.INK, 0.62)
+        if pressed:
+            fill = Color(Ui.PAPER, 0.9)
+            r *= 0.95
+        draw_circle(pos, r, Color(fill, fill.a * (0.6 if idle else 1.0)))
+        draw_arc(pos, r, 0, TAU, 48, Color(1, 1, 1, 0.16 if idle else 0.4), 2.0, true)
+        var ink := Ui.NAVY if pressed else (GOLD if id in FORGE else Ui.PAPER)
+        var picture := id
         if id == "saut" and not ground:
-            label = {"plane": "PIQUER", "chute": "PLANER", "baleine": "SAUTER"}.get(player.state, label)
-        if id in FORGE:
-            label = ""
-            _forge_icon(id, pos)
-        _text(pos + Vector2(0, 6), label, 16 if id != "tir" else 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140)
+            picture = {"plane": "piquer", "chute": "planer"}.get(player.state, "piquer")
+        if id == "tir" and player.item()["type"] == "soin":
+            draw_texture_rect(_icons[player.item()["id"]], Rect2(pos - Vector2(38, 38), Vector2(76, 76)), false)
+        else:
+            _glyph(picture, pos, r * (0.98 if id != "tir" else 0.86), Color(ink, 0.35 if idle else 1.0))
+        if wait[0] > 0.0:
+            draw_arc(pos, r - 2, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - wait[0] / wait[1]), 40, Ui.YELLOW, 4.0, true)
+            _text(pos + Vector2(0, 8), str(ceili(wait[0])), 22, Ui.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 60, true)
         if id == "grappin":
             for k in player.HOOK_CHARGES:
-                draw_circle(pos + Vector2(-7 + k * 14, 23), 4.5, Color.WHITE if k < player.hooks else Color(1, 1, 1, 0.25))
-
-
-func _forge_icon(id: String, pos: Vector2) -> void:
-    match id:
-        "pont":
-            draw_line(pos + Vector2(-17, 11), pos + Vector2(17, -9), Color.WHITE, 6.0, true)
-            for k in 3:
-                draw_line(pos + Vector2(-11 + k * 11, 8 - k * 6.5), pos + Vector2(-11 + k * 11, 17), Color(1, 1, 1, 0.7), 2.0, true)
-        "rempart":
-            for k in 3:
-                draw_rect(Rect2(pos + Vector2(-17 + k * 12, -11 - (4 if k == 1 else 0)), Vector2(10, 24 + (4 if k == 1 else 0))), Color.WHITE)
-        "pilier":
-            draw_colored_polygon(PackedVector2Array([pos + Vector2(-9, 16), pos + Vector2(-9, -4), pos + Vector2(9, -4), pos + Vector2(9, 16)]), Color.WHITE)
-            draw_colored_polygon(PackedVector2Array([pos + Vector2(-9, -9), pos + Vector2(9, -9), pos + Vector2(0, -19)]), Color.WHITE)
+                draw_circle(pos + Vector2(-7 + k * 14, r + 9), 4.0, Ui.YELLOW if k < player.hooks else Color(1, 1, 1, 0.3))
 
 
 func _minimap(player: Node3D) -> void:
@@ -568,13 +754,13 @@ func _minimap(player: Node3D) -> void:
         rect = Rect2((size.x - side) / 2.0, 30, side, side)
         middle = Vector2.ZERO
         span = Island.MAP_SIZE
-        draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.03, 0.1, 0.6))
+        draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.05, 0.1, 0.72))
     else:
         middle = middle.clamp(Vector2.ONE * -(Island.MAP_SIZE - span) / 2.0, Vector2.ONE * (Island.MAP_SIZE - span) / 2.0)
     var ratio := rect.size.x / span
     # Du terrain vers l'écran, centré sur « middle »
     var center := rect.get_center() - middle * ratio
-    draw_rect(rect.grow(4), Color(0.02, 0.05, 0.16, 0.85))
+    draw_rect(rect.grow(4), Ui.INK)
     var pixels := _map.get_size().x / Island.MAP_SIZE
     draw_texture_rect_region(_map, rect, Rect2((middle + Vector2.ONE * (Island.MAP_SIZE - span) / 2.0) * pixels, Vector2.ONE * span * pixels))
     if game.whale:
@@ -593,7 +779,7 @@ func _minimap(player: Node3D) -> void:
     _ring(rect, center + game.next_center * ratio, game.next_radius * ratio, Color.WHITE, 1.5)
     if big_map:
         for key: String in Island.PLACES:
-            _text(center + Island.PLACES[key][0] * ratio, key, 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 220, true)
+            _text(center + Island.PLACES[key][0] * ratio + Vector2(0, 5), key, 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 220, true)
     for other in game.fighters:
         if other.alive and other != player and other.team == player.team:
             draw_circle((center + Vector2(other.global_position.x, other.global_position.z) * ratio).clamp(rect.position + Vector2(6, 6), rect.end - Vector2(6, 6)), 4.0 if not big_map else 6.0, BLUE)
@@ -603,26 +789,31 @@ func _minimap(player: Node3D) -> void:
     draw_colored_polygon(PackedVector2Array([pos + dir * 12, pos - dir * 7 + side * 8, pos - dir * 3, pos - dir * 7 - side * 8]), Color(0, 0, 0, 0.6))
     draw_colored_polygon(PackedVector2Array([pos + dir * 10, pos - dir * 6 + side * 6, pos - dir * 3, pos - dir * 6 - side * 6]), Ui.YELLOW)
     if big_map:
-        draw_rect(rect, Color(1, 1, 1, 0.65), false, 2.0)
         _text(Vector2(size.x / 2.0, size.y - 8), "Touche la carte pour la fermer" if touch else "M : fermer la carte", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
         return
-    draw_rect(rect, Color(1, 1, 1, 0.65), false, 2.0)
-    var y := rect.end.y + 26
-    var right := rect.end.x
-    var time := "%d:%02d" % [int(game.zone_wait) / 60, int(game.zone_wait) % 60]
-    _text(Vector2(rect.position.x, y), ("ZONE " if game.shrinking else "") + time, 18, Color(0.85, 0.6, 1.0) if game.shrinking else Color.WHITE)
+    # Bandeau sous la mini-carte : zone, survivants, éliminations
+    var strip := Rect2(rect.position + Vector2(-4, rect.size.y + 4), Vector2(rect.size.x + 8, 30))
+    draw_rect(strip, Color(0.4, 0.18, 0.72, 0.92) if game.shrinking else Ui.INK)
+    var y := strip.position.y + 22.0
+    var font := Ui.title_font()
+    _glyph("temps", Vector2(strip.position.x + 16, y - 7), 19, Ui.PAPER)
+    draw_string(font, Vector2(strip.position.x + 30, y), "%d:%02d" % [int(game.zone_wait) / 60, int(game.zone_wait) % 60], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Ui.PAPER)
+    _glyph("elim", Vector2(strip.end.x - 42, y - 7), 19, Ui.PAPER)
+    draw_string(font, Vector2(strip.end.x - 29, y), str(player.kills), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Ui.PAPER)
     if game.royale:
-        _text(Vector2(right, y), "%d en vie   %d élim." % [game.alive_count(), player.kills], 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 160)
-    else:
-        _text(Vector2(right, y), "%d élim." % player.kills, 17, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 160)
-        var mid := size.x / 2.0
-        for k in 2:
-            var s := k * 2 - 1
-            var tint := BLUE if k == 0 else Ui.RED
-            _slant(Rect2(mid + (s * 74 - 62), 14, 118, 44), Color(tint, 0.85), 10 * -s)
-            _text(Vector2(mid + s * 40, 47), str(game.score[_side(k)]), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60, true)
-            for i in game.alive_count(_side(k)):
-                draw_circle(Vector2(mid + s * (66 + i * 13), 36), 4.5, Color.WHITE)
+        _glyph("vivants", Vector2(strip.get_center().x, y - 7), 19, Ui.PAPER)
+        draw_string(font, Vector2(strip.get_center().x + 13, y), str(game.alive_count()), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Ui.PAPER)
+        return
+    # Score des équipes : la mienne à gauche
+    var mid := size.x / 2.0
+    for k in 2:
+        var way := k * 2 - 1
+        var tint := BLUE if k == 0 else Ui.CORAL
+        var plate := Rect2(mid - 60 if k == 0 else mid + 4, 12, 56, 48)
+        _plate(plate, tint, 10)
+        draw_string(font, plate.position + Vector2(0, 37), str(game.score[_side(k)]), HORIZONTAL_ALIGNMENT_CENTER, 56, 34, Color.WHITE)
+        for i in game.alive_count(_side(k)):
+            _glyph("vivants", Vector2(mid + way * (78 + i * 20), 36), 18, tint.lightened(0.25))
 
 
 # Mon équipe est toujours à gauche, en bleu.
@@ -647,22 +838,23 @@ func _feed_list() -> void:
     for i in _feed.size():
         var row := _feed[i]
         var a := minf(1.0, row["time"])
-        var y := 250.0 + i * 31.0
-        var right := size.x - 24.0
         var victim: String = row["victim"]
         var killer: String = row["killer"]
-        var wv := font.get_string_size(victim, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-        var wk := font.get_string_size(killer, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+        var wv := font.get_string_size(victim, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+        var wk := font.get_string_size(killer, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+        var full := wv + wk + 74.0
+        # À droite sous la carte sur PC, en haut à gauche au tactile, loin des pouces
+        var x := _margin.x + 20.0 if touch else size.x - 20.0 - full
+        var y := (24.0 if touch else 246.0) + i * 31.0
+        _plate(Rect2(x, y, full, 27), Color(0.42, 0.3, 0.08, 0.82 * a) if row["mine"] else Color(Ui.INK, 0.72 * a), 7)
         var icon: Texture2D = _icons.get(row["icon"])
-        var full := wv + wk + 62.0 if killer != "" else wv + 90.0
-        _slant(Rect2(right - full - 12, y - 18, full + 8, 26), Color(0.35, 0.3, 0.05, 0.7 * a) if row["mine"] else Color(0.02, 0.05, 0.16, 0.6 * a), 6)
-        _text(Vector2(right - 6, y), victim, 16, Color(1, 0.6, 0.62, a), HORIZONTAL_ALIGNMENT_RIGHT)
         if killer != "":
-            if icon:
-                draw_texture_rect(icon, Rect2(right - wv - 54, y - 22, 44, 34), false, Color(1, 1, 1, a))
-            _text(Vector2(right - wv - 58, y), killer, 16, Color(0.7, 0.92, 1.0, a), HORIZONTAL_ALIGNMENT_RIGHT)
+            draw_string(font, Vector2(x + 12, y + 19), killer, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.92, 1.0, a))
+        if icon:
+            draw_texture_rect(icon, Rect2(x + wk + 18, y - 6, 40, 40), false, Color(1, 1, 1, a))
         else:
-            _text(Vector2(right - wv - 12, y), "Éliminé :", 15, Color(0.8, 0.85, 0.95, a), HORIZONTAL_ALIGNMENT_RIGHT)
+            _glyph("elim", Vector2(x + wk + 38, y + 13), 20, Color(Ui.RED, a))
+        draw_string(font, Vector2(x + wk + 62, y + 19), victim, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.72, 0.68, a))
 
 
 # ---------- Fin de partie ----------
@@ -671,6 +863,7 @@ func show_end(won: bool, rank: int, coins: int, xp: int) -> void:
     if _end:
         return
     stick = Vector2.ZERO
+    sprint = false
     firing = false
     _fingers.clear()
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -700,19 +893,19 @@ func show_end(won: bool, rank: int, coins: int, xp: int) -> void:
     column.add_child(row)
     for stat: Array in [["ÉLIMINATIONS", str(game.player.kills), Color.WHITE], ["PIÈCES", "+%d" % coins, Ui.YELLOW], ["XP", "+%d" % xp, CYAN]]:
         var card := PanelContainer.new()
-        var style := Ui.box(Color(0.04, 0.1, 0.28, 0.88), 0.1, 8, Color(stat[2], 0.6), 2)
+        var style := Ui.box(Ui.INK, 12)
         style.set_content_margin_all(16)
         card.add_theme_stylebox_override("panel", style)
         card.custom_minimum_size = Vector2(148, 0)
         var cell := VBoxContainer.new()
         card.add_child(cell)
-        for part: Label in [Ui.label(stat[1], 38, stat[2], true), Ui.label(stat[0], 14, Color(0.75, 0.85, 1.0))]:
+        for part: Label in [Ui.label(stat[1], 38, stat[2], true), Ui.label(stat[0], 14, Ui.MUTED)]:
             part.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
             cell.add_child(part)
         row.add_child(card)
     if Net.current:
         _again = Ui.button("RETOUR AU SALON", 30, Ui.YELLOW, func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"), Ui.NAVY)
-        var leave := Ui.button("QUITTER LE SALON", 22, Color(0.1, 0.26, 0.6), func() -> void:
+        var leave := Ui.button("QUITTER LE SALON", 22, Ui.TILE, func() -> void:
             Net.close()
             get_tree().change_scene_to_file("res://scenes/Main.tscn"))
         leave.custom_minimum_size = Vector2(440, 58)
@@ -728,7 +921,7 @@ func show_end(won: bool, rank: int, coins: int, xp: int) -> void:
         var again := Ui.button("REJOUER", 34, Ui.YELLOW, func() -> void: get_tree().reload_current_scene(), Ui.NAVY)
         again.custom_minimum_size = Vector2(440, 78)
         column.add_child(again)
-        var lobby := Ui.button("RETOUR AU LOBBY", 24, Color(0.1, 0.26, 0.6), func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"))
+        var lobby := Ui.button("RETOUR AU LOBBY", 24, Ui.TILE, func() -> void: get_tree().change_scene_to_file("res://scenes/Main.tscn"))
         lobby.custom_minimum_size = Vector2(440, 60)
         column.add_child(lobby)
     column.modulate.a = 0.0

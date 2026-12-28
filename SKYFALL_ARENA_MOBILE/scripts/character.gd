@@ -22,6 +22,7 @@ const DRAW := {"pistolet": 0.42, "pompe": 0.62, "assaut": 0.55, "sniper": 0.68}
 # État fourni par le combattant à chaque image
 var move := Vector3.ZERO      # vitesse dans le repère du personnage
 var on_floor := true
+var carry := Vector3.ZERO     # déplacement du support (baleine) depuis la dernière image
 var pose := "sol"             # sol, chute, plane, grappin, ailes, comete
 var pitch := 0.0
 var aiming := 0.0             # 1 = arme épaulée
@@ -109,6 +110,9 @@ func _init() -> void:
     _skeleton.add_child(_item)
     _item.add_child(_item_mesh)
     _item.add_child(_item_part)
+    # De loin, l'arme ne se distingue plus
+    for node: MeshInstance3D in [_item_mesh, _item_part]:
+        node.visibility_range_end = 75.0
     _skeleton.add_child(_ghost)
     for k in 2:
         _ghost.add_child(MeshInstance3D.new())
@@ -249,6 +253,10 @@ func _pace(speed: float, column: int) -> float:
 func update(delta: float) -> void:
     _time += delta
     delta = minf(delta, 0.1)
+    if carry != Vector3.ZERO:
+        for i in 2:
+            _plant[i] += carry
+            _from[i] += carry
     var k := 1.0 - exp(-delta * 13.0)
     var flat := Vector3(move.x, 0, move.z)
     var speed := flat.length()

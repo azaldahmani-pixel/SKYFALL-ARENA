@@ -65,7 +65,7 @@ static func mesh_of(item: Dictionary) -> Array:
             "gros": _bottle(kit, 1.0)
         kit.shade = 0.28
         moving.shade = 0.28
-        _cache[key] = [kit.commit(), moving.commit()]
+        _cache[key] = [kit.commit(true), moving.commit(true)]
     return _cache[key]
 
 

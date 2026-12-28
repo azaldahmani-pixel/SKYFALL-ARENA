@@ -711,6 +711,10 @@ func _animate(delta: float) -> void:
         return
     model.move = global_basis.inverse() * velocity
     model.on_floor = grounded()
+    model.carry = Vector3.ZERO
+    if state == "baleine" and game.whale:
+        var way: Vector2 = Vector2.from_angle(game.whale.angle) * game.whale.SPEED * _skipped
+        model.carry = Vector3(way.x, 0, way.y)
     model.pose = "sol" if state == "baleine" else state
     model.sprint = 1.0 if sprinting else 0.0
     model.slope = global_basis.inverse() * get_floor_normal() if simulated and is_on_floor() and state == "sol" else Vector3.UP

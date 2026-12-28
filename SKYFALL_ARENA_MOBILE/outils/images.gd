@@ -9,6 +9,7 @@ const Skins := preload("res://scripts/skins.gd")
 const Whale := preload("res://scripts/baleine.gd")
 const Gliders := preload("res://scripts/gliders.gd")
 const Items := preload("res://scripts/items.gd")
+const Reliques := preload("res://scripts/reliques.gd")
 const OUT := "res://assets/images/"
 
 
@@ -87,6 +88,16 @@ func _icons() -> void:
         camera.look_at_from_position(Vector3(-3, 0.5, -0.7) if weapon else Vector3(-1.0, 0.6, -3), Vector3.ZERO)
         await _shot(view, "icone_%s.png" % id, Vector2i(160, 160))
         holder.free()
+    for id: String in Reliques.ORDER:
+        var node := MeshInstance3D.new()
+        node.mesh = Reliques.mesh_of(id)
+        view.add_child(node)
+        var box := node.mesh.get_aabb()
+        node.position = -box.get_center()
+        camera.size = maxf(box.size.y, maxf(box.size.x, box.size.z) * 0.9) * 1.12
+        camera.look_at_from_position(Vector3(-3, 0.5, -0.9) if id == "egide" else Vector3(-0.8, 0.6, -3), Vector3.ZERO)
+        await _shot(view, "icone_%s.png" % id, Vector2i(160, 160))
+        node.free()
     camera.projection = Camera3D.PROJECTION_PERSPECTIVE
     camera.fov = 24
     for id: String in Skins.LIST:
@@ -130,7 +141,9 @@ func _scenes() -> void:
     root.add_child(world)
     root.msaa_3d = Viewport.MSAA_4X
     SkyMaker.setup(world, true)
-    SkyMaker.clouds(world, 290.0, 430, -80, 30, 40)
+    var clouds := Node3D.new()
+    world.add_child(clouds)
+    SkyMaker.clouds(clouds, 290.0, 430, -80, 30, 40)
     var island := Island.new()
     world.add_child(island)
     island.build()
@@ -154,7 +167,7 @@ func _scenes() -> void:
     await _shot(root, "mode_royale.jpg", small)
     whale.visible = false
     var casts := {"duo": ["nova", "kael"], "trio": ["volta", "aurora", "kage"], "cinq": ["corail", "vortex", "solaris", "nova", "kage"]}
-    var places := {"duo": [Island.ARENA, 0.5, 9.6], "trio": [Vector2(85, -60), -0.6, 0.0], "cinq": [Island.CENTER, 0.5, 15.5]}
+    var places := {"duo": [Island.ARENA, 0.5, 9.6], "trio": [Vector2(148, 70), -0.6, 0.0], "cinq": [Island.CENTER, 0.5, 15.5]}
     var guns := ["assaut", "pompe", "sniper", "assaut", "pompe"]
     for id: String in casts:
         var bodies := []
@@ -178,6 +191,7 @@ func _scenes() -> void:
         for body: Character in bodies:
             body.free()
     # Carte vue du dessus : toute l'île, avec ses noms posés par le jeu
+    clouds.visible = false
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
     camera.size = Island.MAP_SIZE
     camera.near = 240.0   # les nuages passent au-dessus de la coupe
