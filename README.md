@@ -4,7 +4,16 @@ Battle Royale 3D en ligne sur une île volante, fait avec Godot 4.5 (GDScript). 
 
 - Jouer : https://azaldahmani-pixel.github.io/SKYFALL-ARENA/
 - Android : `SKYFALL_ARENA.apk`
+- Windows : `SKYFALL_ARENA_PC.zip` (tout extraire, puis ouvrir `SKYFALL_ARENA.exe`)
 - Projet Godot : dossier `SKYFALL_ARENA_MOBILE` (ou le zip du même nom), à ouvrir avec Godot 4.5 Standard
+
+## Version 0.5
+
+- Bien plus fluide : moteur physique Jolt, adversaires lointains calculés moins souvent, un seul dessin par objet, ciel et sol allégés sur téléphone
+- Réglage automatique : la netteté de la 3D, puis le rythme, s'adaptent à l'appareil
+- Effets préparés pendant le chargement, pour éviter les saccades au premier tir
+- Version Windows : plein écran (F11), bouton pour quitter
+- Réglages : affichage des images par seconde
 
 ## Version 0.4
 

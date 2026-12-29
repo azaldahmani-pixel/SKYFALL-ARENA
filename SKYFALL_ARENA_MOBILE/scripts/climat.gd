@@ -13,6 +13,7 @@ var here := "prairie"
 var _env: Environment
 var _sky: ProceduralSkyMaterial
 var _sun: DirectionalLight3D
+var _dome: MeshInstance3D
 var _now := {}
 var _air := {}
 var _voices: Array[AudioStreamPlayer] = []
@@ -32,6 +33,9 @@ func setup(owner_game: Node3D, parts: Dictionary) -> void:
     _sky = parts["ciel"]
     _sun = parts["soleil"]
     _sky.sky_cover = _stars()
+    if parts.has("dome"):
+        _dome = parts["dome"]
+        _dome.material_override.set_shader_parameter("cover", _sky.sky_cover)
     _now = _target("prairie", 1.0)
     for k in 2:
         var voice := AudioStreamPlayer.new()
@@ -94,10 +98,19 @@ func _apply() -> void:
     _env.ambient_light_color = _now["ambiance"]
     _env.ambient_light_energy = _now["clair"]
     _sun.light_color = _now["soleil"]
+    if _dome:
+        var paint: ShaderMaterial = _dome.material_override
+        paint.set_shader_parameter("top", _sky.sky_top_color)
+        paint.set_shader_parameter("low", _sky.sky_horizon_color)
+        paint.set_shader_parameter("deep", _sky.ground_bottom_color)
+        paint.set_shader_parameter("stars", _now["etoiles"])
+        paint.set_shader_parameter("sun_color", _now["soleil"])
 
 
 func update(delta: float) -> void:
     var eye: Vector3 = game.camera_position()
+    if _dome:
+        _dome.global_position = eye
     var above: float = eye.y - 6.0
     _look -= delta
     if _look <= 0.0:
@@ -158,6 +171,15 @@ func _breathe(eye: Vector3, above: float) -> void:
         drops.initial_velocity_min = way.length() * 0.8
         drops.initial_velocity_max = way.length() * 1.2
     drops.global_position = eye - way * float(row[5]) * 0.45 - game.player.camera.global_basis.z * 7.0
+
+
+# Prépare toutes les particules d'avance, sans les montrer.
+func warm() -> void:
+    for id: String in Biomes.LIST:
+        var kind: String = Biomes.LIST[id]["air"]
+        if kind != "" and not _air.has(kind):
+            _air[kind] = _make_air(kind)
+            _air[kind].emitting = false
 
 
 func _make_air(kind: String) -> CPUParticles3D:

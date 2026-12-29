@@ -6,7 +6,7 @@ const MATTE := 0
 const GLOW := 1
 const METAL := 2
 
-static var _materials: Array[Material] = []
+static var _material: ShaderMaterial
 
 var xf := Transform3D.IDENTITY
 var bind: Array = [0, 1.0]
@@ -24,27 +24,15 @@ class Part:
     var i := PackedInt32Array()
 
 
-static func materials() -> Array[Material]:
-    if _materials.is_empty():
-        for kind in 3:
-            var mat := StandardMaterial3D.new()
-            mat.vertex_color_use_as_albedo = true
-            mat.vertex_color_is_srgb = true
-            if kind == GLOW:
-                mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-                mat.albedo_color = Color(1.25, 1.25, 1.25)
-            elif kind == METAL:
-                mat.metallic = 0.55
-                mat.roughness = 0.32
-            else:
-                mat.albedo_color = Color(0.86, 0.86, 0.86)
-                mat.roughness = 0.8
-                mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-                mat.rim_enabled = true
-                mat.rim = 0.22
-                mat.rim_tint = 0.6
-            _materials.append(mat)
-    return _materials
+# Une seule matière pour tout : un modèle entier se dessine en une fois.
+static func material() -> ShaderMaterial:
+    if _material == null:
+        _material = load("res://assets/matiere.tres")
+    return _material
+
+
+static func quality(high: bool) -> void:
+    material().shader = load("res://assets/matiere.gdshader" if high else "res://assets/matiere_legere.gdshader")
 
 
 func part(mat: int) -> Part:
@@ -307,27 +295,33 @@ func commit(lod := false) -> ArrayMesh:
             for k in p.v.size():
                 var dim := 1.0 - shade * (0.5 - 0.5 * p.n[k].y)
                 p.c[k] = Color(p.c[k].r * dim, p.c[k].g * dim, p.c[k].b * lerpf(dim, 1.0, 0.15))
-    if lod:
-        return _commit_lod()
-    var mesh := ArrayMesh.new()
+    var whole := Part.new()
     for kind in 3:
         var p := _parts[kind]
         if p.i.is_empty():
             continue
-        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(p))
-        mesh.surface_set_material(mesh.get_surface_count() - 1, materials()[kind])
-    return mesh
-
-
-func _commit_lod() -> ArrayMesh:
-    var source := ImporterMesh.new()
-    for kind in 3:
-        if not _parts[kind].i.is_empty():
-            source.add_surface(Mesh.PRIMITIVE_TRIANGLES, _arrays(_parts[kind]), [], {}, materials()[kind])
-    if source.get_surface_count() == 0:
+        var first := whole.v.size()
+        whole.v.append_array(p.v)
+        whole.n.append_array(p.n)
+        whole.b.append_array(p.b)
+        whole.w.append_array(p.w)
+        # La matière est rangée dans la transparence de la couleur
+        var code: float = [1.0, 0.0, 0.5][kind]
+        for color in p.c:
+            whole.c.append(Color(color, code))
+        for k in p.i:
+            whole.i.append(first + k)
+    if whole.i.is_empty():
         return ArrayMesh.new()
-    source.generate_lods(60.0, 60.0, [])
-    return source.get_mesh()
+    if lod:
+        var source := ImporterMesh.new()
+        source.add_surface(Mesh.PRIMITIVE_TRIANGLES, _arrays(whole), [], {}, material())
+        source.generate_lods(60.0, 60.0, [])
+        return source.get_mesh()
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(whole))
+    mesh.surface_set_material(0, material())
+    return mesh
 
 
 func _arrays(p: Part) -> Array:

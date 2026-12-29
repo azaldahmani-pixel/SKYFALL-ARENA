@@ -15,6 +15,7 @@ const Save := preload("res://scripts/save.gd")
 const Skins := preload("res://scripts/skins.gd")
 const Gliders := preload("res://scripts/gliders.gd")
 const Net := preload("res://scripts/reseau.gd")
+const Fluidite := preload("res://scripts/fluidite.gd")
 const Reflet := preload("res://scripts/reflet.gd")
 const Baleine := preload("res://scripts/baleine.gd")
 const Piece := preload("res://scripts/piece.gd")
@@ -87,6 +88,14 @@ var _voice := 0
 var _step := 0
 var _step_players: Array[AudioStreamPlayer3D] = []
 var _crater: ArrayMesh
+var light := false            # qualité fluide
+var fluid := Fluidite.new()
+var _send_wait := 0.0
+var _look_wait := 0.0
+var _flashes: Array[ArrayMesh] = []
+var _tracers := {}
+var _dusts := {}
+var _wave_mesh: SphereMesh
 
 
 func _ready() -> void:
@@ -99,9 +108,10 @@ func _ready() -> void:
     _rng.seed = int(net.launch["graine"]) if net else randi()
     royale = mode["id"] == "royale"
     var high := Save.high()
-    get_viewport().scaling_3d_scale = 1.0 if high else 0.75
-    get_viewport().mesh_lod_threshold = 1.0 if high else 3.0
+    light = not high
     var parts := SkyMaker.setup(self, high)
+    add_child(fluid)
+    fluid.setup(parts)
     SkyMaker.clouds(self, 395.0, 720.0, -80.0, 55.0, 52)
     _ui_audio.max_polyphony = 5
     add_child(_ui_audio)
@@ -145,6 +155,7 @@ func _ready() -> void:
     layer.add_child(hud)
     if royale:
         _board_whale()
+    _warm()
     if net:
         net.received.connect(_on_message)
         net.snapshot.connect(_on_snapshot)
@@ -162,6 +173,48 @@ func _ready() -> void:
         _launch()
 
 
+# Montre chaque effet une première fois, minuscule, pendant le chargement :
+# la carte graphique les prépare tous d'un coup, au lieu de saccader en plein combat.
+func _warm() -> void:
+    var stage := Node3D.new()
+    player.camera.add_child(stage)
+    stage.position = Vector3(0, 0, -4)
+    stage.scale = Vector3.ONE * 0.002
+    var ghost := MeshInstance3D.new()
+    ghost.mesh = _burst_mesh
+    ghost.material_override = glass(Color.WHITE, 0.5)
+    stage.add_child(ghost)
+    for kind: String in Piece.KINDS:
+        var piece := Piece.new()
+        piece.setup(self, "", kind, Color.WHITE, Piece.PILLAR)
+        piece.collision_layer = 0
+        piece.process_mode = Node.PROCESS_MODE_DISABLED
+        stage.add_child(piece)
+    var star := Singularite.new()
+    star.setup(self, player)
+    star.process_mode = Node.PROCESS_MODE_DISABLED
+    stage.add_child(star)
+    stage.add_child(Coffre.new())
+    for item: Dictionary in [Items.weapon("assaut"), Items.weapon("pompe"), Items.weapon("sniper"), Items.heal("mini"), Items.heal("gros"), Items.heal("kit")]:
+        for mesh: Mesh in Items.mesh_of(item):
+            var part := MeshInstance3D.new()
+            part.mesh = mesh
+            stage.add_child(part)
+    for id: String in Reliques.ORDER:
+        var column := MeshInstance3D.new()
+        column.mesh = _beam(id)
+        stage.add_child(column)
+    if _flashes.is_empty():
+        for k in 4:
+            _flashes.append(_flash_mesh())
+    show_burst(camera_position() - player.camera.global_basis.z * 5.0, Color(1, 1, 1), 2, 0.1)
+    climat.warm()
+    get_tree().create_timer(0.4).timeout.connect(stage.queue_free)
+    # Les sons aussi, pour ne pas lire un fichier au premier tir
+    for id: String in ["coffre", "tir_pistolet", "tir_assaut", "tir_pompe", "tir_sniper", "grappin", "dash", "onde", "forge", "butin", "elimination", "saut", "planeur", "tremplin", "pas_0", "pas_1", "pas_2"]:
+        Sounds.stream(id)
+
+
 # Tout le monde est prêt : la partie commence.
 func _launch() -> void:
     waiting = false
@@ -177,6 +230,29 @@ func _launch() -> void:
 
 func camera_position() -> Vector3:
     return player.camera.global_position
+
+
+# Temps entre deux pas d'un bot : court près d'un joueur (même en ligne), plus long au loin.
+func period(at: Vector3) -> float:
+    var near := camera_position().distance_to(at)
+    if net:
+        for fighter in fighters:
+            if fighter is Reflet:
+                near = minf(near, fighter.global_position.distance_to(at))
+    if light:
+        return 0.0 if near < 40.0 else (1.0 / 30.0 if near < 100.0 else 1.0 / 15.0)
+    return 0.0 if near < 90.0 else 1.0 / 30.0
+
+
+# Temps entre deux poses d'un personnage : ce qui est loin ou hors champ bouge moins souvent.
+func rhythm(fighter: Node3D, far: float) -> float:
+    if fighter == player:
+        return 0.0
+    if far > 5.0 and not player.camera.is_position_in_frustum(fighter.chest()):
+        return 0.066 if far < 30.0 else 0.2
+    if light:
+        return 0.0 if far < 16.0 else (0.033 if far < 45.0 else (0.05 if far < 90.0 else 0.1))
+    return 0.0 if far < 45.0 else (0.05 if far < 90.0 else 0.1)
 
 
 # ---------- Mise en place ----------
@@ -730,6 +806,10 @@ func _update_zone(delta: float) -> void:
             _plan_zone()
     _zone_mesh.position = Vector3(zone_center.x, 60, zone_center.y)
     _zone_mesh.scale = Vector3(maxf(zone_radius, 0.05), 1, maxf(zone_radius, 0.05))
+    if light:
+        # Trop loin pour être vu : inutile de repeindre tout l'écran
+        var eye := camera_position()
+        _zone_mesh.visible = absf(zone_radius - Vector2(eye.x, eye.z).distance_to(zone_center)) < 130.0
     _zone_tick += delta
     if _zone_tick >= 1.0:
         _zone_tick -= 1.0
@@ -780,7 +860,9 @@ func _physics_process(delta: float) -> void:
     _tick += 1
     player.update_camera(delta)
     climat.update(delta)
-    if net and _tick % 4 == 0:
+    _send_wait += delta
+    if net and _send_wait > 0.0625:
+        _send_wait = 0.0
         _send_snapshot()
     if waiting:
         _wait_time += delta
@@ -798,7 +880,9 @@ func _physics_process(delta: float) -> void:
         return
     if finished:
         return
-    if player.alive and _tick % 6 == 0:
+    _look_wait += delta
+    if player.alive and _look_wait > 0.096:
+        _look_wait = 0.0
         if player.state in ["sol", "grappin"]:
             pick_up(player)
         _near_crystal = false
@@ -1163,27 +1247,37 @@ func show_tracer(from: Vector3, to: Vector3, color: Color) -> void:
     var length := from.distance_to(to)
     if length < 1.0 or from.distance_to(camera_position()) > 150.0:
         return
-    var mesh := BoxMesh.new()
-    mesh.size = Vector3(0.035, 0.035, length)
-    mesh.material = glass(color.lerp(Color.WHITE, 0.45), 0.8)
-    var node := _effect(mesh, 0.07)
+    if not _tracers.has(color):
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3(0.035, 0.035, 1.0)
+        mesh.material = glass(color.lerp(Color.WHITE, 0.45), 0.8)
+        _tracers[color] = mesh
+    var node := _effect(_tracers[color], 0.07)
     var up := Vector3.UP if absf((to - from).normalized().y) < 0.98 else Vector3.RIGHT
     node.look_at_from_position((from + to) / 2.0, to, up)
+    node.scale = Vector3(1, 1, length)
 
 
 func show_flash(at: Vector3, size: float) -> void:
     if at.distance_to(camera_position()) > 90.0:
         return
+    if _flashes.is_empty():
+        for k in 4:
+            _flashes.append(_flash_mesh())
+    var node := _effect(_flashes.pick_random(), 0.05)
+    node.position = at
+    node.scale = Vector3.ONE * size
+    if not at.is_equal_approx(camera_position()):
+        node.look_at(camera_position())
+
+
+func _flash_mesh() -> ArrayMesh:
     var kit := Kit.new()
     for k in 5:
         var a := k * TAU / 5.0 + randf()
         kit.tube([Vector3.ZERO, Vector3(cos(a), sin(a), 0) * 0.09, Vector3(cos(a), sin(a), 0) * randf_range(0.16, 0.26)], [0.03, 0.025, 0.001], Color(1.0, 0.8, 0.35), 4, Kit.GLOW)
     kit.ball(Vector3.ZERO, Vector3.ONE * 0.07, Color(1, 1, 0.85), 6, 4, Kit.GLOW)
-    var node := _effect(kit.commit(), 0.05)
-    node.position = at
-    node.scale = Vector3.ONE * size
-    if not at.is_equal_approx(camera_position()):
-        node.look_at(camera_position())
+    return kit.commit()
 
 
 # Éclats projetés : impacts, coffres, soins, éliminations.
@@ -1192,7 +1286,9 @@ func show_burst(at: Vector3, color: Color, amount: int, speed: float) -> void:
         return
     var node := CPUParticles3D.new()
     node.mesh = _burst_mesh
-    node.material_override = glass(color, 1.0)
+    if not _dusts.has(color):
+        _dusts[color] = glass(color, 1.0)
+    node.material_override = _dusts[color]
     node.one_shot = true
     node.explosiveness = 1.0
     node.amount = amount
@@ -1277,14 +1373,15 @@ func show_slam(at: Vector3) -> void:
 
 
 func show_wave(pos: Vector3, radius: float, color := Color(0.3, 0.88, 1.0)) -> void:
-    var mesh := SphereMesh.new()
-    mesh.radius = 1.0
-    mesh.height = 2.0
-    mesh.radial_segments = 28
-    mesh.rings = 14
+    if _wave_mesh == null:
+        _wave_mesh = SphereMesh.new()
+        _wave_mesh.radius = 1.0
+        _wave_mesh.height = 2.0
+        _wave_mesh.radial_segments = 28
+        _wave_mesh.rings = 14
     var mat := glass(color, 0.5)
-    mesh.material = mat
-    var node := _effect(mesh, 0.5)
+    var node := _effect(_wave_mesh, 0.5)
+    node.material_override = mat
     node.position = pos + Vector3(0, 0.6, 0)
     node.scale = Vector3.ONE * 0.3
     var tween := create_tween().set_parallel()

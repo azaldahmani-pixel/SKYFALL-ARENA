@@ -17,6 +17,8 @@ var _leap := 0.0
 
 var _edge := 0.0
 var _jump_over := false
+var _period := 0.0
+var _wait := 0.0
 
 
 func _ready() -> void:
@@ -32,7 +34,13 @@ func land_at(point: Vector3) -> void:
     _leap = clampf(along - randf_range(5.0, 45.0), 80.0, game.whale.LAST_CALL - 5.0)
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(step: float) -> void:
+    # Loin des joueurs, on réfléchit et on avance moins souvent
+    _wait += step
+    if _wait < _period - 0.004:
+        return
+    var delta := minf(_wait, 0.07)
+    _wait = 0.0
     if game.finished:
         emote = "groove"
         move(delta, Vector3.ZERO, false)
@@ -40,6 +48,7 @@ func _physics_process(delta: float) -> void:
     _think -= delta
     if _think <= 0.0:
         _think = randf_range(0.25, 0.45)
+        _period = game.period(global_position)
         _decide()
 
     var to_goal := goal - global_position
@@ -73,7 +82,7 @@ func _physics_process(delta: float) -> void:
     if state == "sol":
         direction = direction.rotated(Vector3.UP, _steer)
         # Bloqué : sauter, contourner, sinon grappin
-        if direction.length() > 0.3 and get_real_velocity().length() < 1.2 and not frozen:
+        if direction.length() > 0.3 and real_speed() < 1.2 and not frozen:
             _stuck += delta
             jump = _stuck > 0.15 and is_on_floor()
             if _stuck > 1.1:
@@ -146,7 +155,7 @@ func _fight(delta: float, direction: Vector3, outside: bool) -> Vector3:
             trigger(target.chest() + Vector3(0, randf_range(-0.2, 0.25), 0), 0.03 * _skill + 0.0006 * gap)
             if before <= 0.0 and fire_wait > 0.0:
                 fire_wait = maxf(fire_wait * 1.2, 0.17)
-        if gap < WAVE_RADIUS * 0.7 and randf() < 0.02:
+        if gap < WAVE_RADIUS * 0.7 and randf() < 1.2 * delta:
             shock_wave()
     return direction
 

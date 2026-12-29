@@ -1,6 +1,7 @@
 extends Control
 # Interface en partie : vie, inventaire, mini-carte, viseur, commandes tactiles, écran de fin.
 
+const Save := preload("res://scripts/save.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Items := preload("res://scripts/items.gd")
 const Island := preload("res://scripts/island.gd")
@@ -241,6 +242,9 @@ func hit_from(pos: Vector3) -> void:
         _hits.pop_front()
 
 
+var _redraw := 0.0
+
+
 func _process(delta: float) -> void:
     hurt = maxf(0.0, hurt - delta * 2.5)
     _hit_time = maxf(0.0, _hit_time - delta)
@@ -262,7 +266,11 @@ func _process(delta: float) -> void:
         if _numbers[i]["age"] > 0.9:
             _numbers.remove_at(i)
     _action = game.action_for(game.player) if game.player.alive and game.player.state == "sol" and not game.finished else {}
-    queue_redraw()
+    # Qualité fluide : l'interface est redessinée trente fois par seconde, c'est assez pour l'œil
+    _redraw += delta
+    if not game.light or _redraw > 0.03:
+        _redraw = 0.0
+        queue_redraw()
 
 
 # ---------- Dessin ----------
@@ -356,6 +364,8 @@ func _draw() -> void:
         _text(camera.unproject_position(at) + Vector2(0, -t * 55.0), str(roundi(n["amount"])), int((34 if n["big"] else 25) * pop), Color(n["color"], minf(1.0, (0.9 - t) * 3.0)), HORIZONTAL_ALIGNMENT_CENTER, 200, true)
     if _end:
         return
+    if Save.data["images"]:
+        _text(Vector2(size.x / 2.0, 24), "%d images/s   3D %dp" % [roundi(game.fluid.fps), game.fluid.height()], 15, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 300)
     if not big_map:
         _feed_list()
         _news(center)

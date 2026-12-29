@@ -74,6 +74,7 @@ var rods: Array[Vector3] = []
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
 var _body := StaticBody3D.new()
+var soil_mat: ShaderMaterial
 var _kits := {}
 var _props := {}
 var _at := Transform3D.IDENTITY
@@ -111,6 +112,9 @@ func build(light := false, fresh := false) -> void:
                 node.multimesh.visible_instance_count = int(node.multimesh.instance_count * 0.3)
             if light and node is MultiMeshInstance3D and node.multimesh.mesh is ArrayMesh:
                 _far.append([node, node.visibility_range_end])
+        if light:
+            var ground_mat: ShaderMaterial = scene.get_meta("sol")
+            ground_mat.shader = load("res://assets/sol_leger.gdshader")
         return
     _rng.seed = 11
     add_child(_body)
@@ -141,9 +145,27 @@ func build(light := false, fresh := false) -> void:
     _islets()
     _roadside()
     _free_loot()
+    _split_solids()
     _flush()
     _wind()
     _fires()
+
+
+# Un corps physique par secteur : le moteur n'examine que les murs proches.
+func _split_solids() -> void:
+    var bodies := {}
+    for shape: Node in _body.get_children():
+        var form := shape as CollisionShape3D
+        var key := "sol"
+        if not form.shape is ConcavePolygonShape3D:
+            key = "%d,%d" % [floori(form.position.x / 36.0), floori(form.position.z / 36.0)]
+        if not bodies.has(key):
+            bodies[key] = StaticBody3D.new()
+            add_child(bodies[key])
+        _body.remove_child(shape)
+        bodies[key].add_child(shape)
+    remove_child(_body)
+    _body.free()
 
 
 # Qualité légère : au sol, le décor lointain n'est pas dessiné ; vu du ciel, tout réapparaît.
@@ -454,6 +476,7 @@ func _terrain() -> void:
             var b := first + k * seg + (s + 1) % seg
             index.append_array([a, a + seg, b + seg, a, b + seg, b])
     var mat := _soil_material()
+    soil_mat = mat
     # Un maillage par secteur : ce qui est derrière la caméra n'est pas dessiné
     _patch(v, n, c, m, index, mat)
     for k in index:

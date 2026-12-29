@@ -12,6 +12,7 @@ func _initialize() -> void:
     scene.name = "Ile"
     for key: String in Island.LISTS:
         scene.set_meta(key, Array(island.get(key)))
+    scene.set_meta("sol", island.soil_mat)
     var count := 0
     for node: Node in island.get_children():
         island.remove_child(node)

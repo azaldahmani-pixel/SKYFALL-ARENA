@@ -3,6 +3,8 @@ extends Node3D
 
 const Save := preload("res://scripts/save.gd")
 const Ui := preload("res://scripts/ui.gd")
+const Fluidite := preload("res://scripts/fluidite.gd")
+const Ecran := preload("res://scripts/ecran.gd")
 const Kit := preload("res://scripts/kit.gd")
 const Skins := preload("res://scripts/skins.gd")
 const Items := preload("res://scripts/items.gd")
@@ -43,7 +45,10 @@ var _live := false            # le panneau affiche un salon ouvert
 func _ready() -> void:
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     Save.load_data()
-    get_viewport().scaling_3d_scale = 1.0 if Save.high() else 0.85
+    get_viewport().scaling_3d_scale = 1.0 if Save.high() else clampf(720.0 / maxf(1.0, DisplayServer.window_get_size().y), 0.4, 1.0)
+    # Le lobby est petit : toujours en belle matière
+    Kit.quality(true)
+    Engine.max_fps = 60 if OS.has_feature("mobile") else 0
     _make_scene()
     add_child(_audio)
     add_child(_music)
@@ -327,6 +332,16 @@ func _make_ui() -> void:
     _coins = Ui.label("", 22, Ui.PAPER, true)
     _coins.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     bar.add_child(_coins)
+    if Ecran.desktop():
+        var edge := Control.new()
+        edge.custom_minimum_size.x = 14
+        bar.add_child(edge)
+        var leave := Ui.button("", 17, Ui.TILE, func() -> void:
+            Save.store()
+            get_tree().quit(), Color.WHITE, 0, "fermer")
+        leave.tooltip_text = "Quitter le jeu"
+        leave.size_flags_vertical = Control.SIZE_EXPAND_FILL
+        bar.add_child(leave)
 
 
 func _meter(value: float, top: float, height: int, tint: Color) -> ProgressBar:
@@ -984,6 +999,15 @@ func _tab_carriere() -> void:
         grid.add_child(card)
 
 
+func _switch(row: HBoxContainer, text: String, on: bool, action: Callable) -> void:
+    var button := Ui.button(text, 18, Ui.YELLOW if on else Ui.TILE, func() -> void:
+        _click()
+        action.call()
+        _open("reglages"), Ui.NAVY if on else Color.WHITE)
+    button.custom_minimum_size = Vector2(230, 54)
+    row.add_child(button)
+
+
 func _tab_reglages() -> void:
     var column := _scroll(_panel("RÉGLAGES"))
     column.add_theme_constant_override("separation", 16)
@@ -999,17 +1023,24 @@ func _tab_reglages() -> void:
         var button := Ui.button(names[i], 20, Ui.YELLOW if on else Ui.TILE, func() -> void:
             _click()
             Save.data["quality"] = i
+            Fluidite.forget()
             _open("reglages"), Ui.NAVY if on else Color.WHITE)
         button.custom_minimum_size = Vector2(150, 54)
         row.add_child(button)
-    column.add_child(Ui.label("« Fluide » est conseillé sur un petit téléphone.", 15, Ui.MUTED))
+    column.add_child(_note("« Fluide » est conseillé sur téléphone. Le jeu règle ensuite tout seul la netteté pour rester fluide.", 15, Ui.MUTED))
+    var more := HBoxContainer.new()
+    more.add_theme_constant_override("separation", 10)
+    column.add_child(more)
+    _switch(more, "IMAGES PAR SECONDE", bool(Save.data["images"]), func() -> void: Save.data["images"] = not Save.data["images"])
+    if Ecran.desktop():
+        _switch(more, "PLEIN ÉCRAN (F11)", Ecran.is_full(), Ecran.toggle)
     column.add_child(Ui.label("Commandes PC", 22, Ui.PAPER, true))
     var keys := GridContainer.new()
     keys.columns = 4
     keys.add_theme_constant_override("h_separation", 12)
     keys.add_theme_constant_override("v_separation", 8)
     column.add_child(keys)
-    for pair: Array in [["ZQSD", "Bouger"], ["Maj", "Sprinter"], ["Espace", "Sauter, planer, piquer"], ["Clics", "Tirer et viser"], ["A", "Grappin"], ["G", "Dash"], ["F", "Onde de choc"], ["T", "Relique"], ["C", "Pont"], ["V", "Rempart"], ["X", "Pilier de lumière"], ["E", "Ouvrir, ramasser"], ["R", "Recharger"], ["M", "Carte"], ["1 à 5", "Choisir un objet"], ["Échap", "Libérer la souris"]]:
+    for pair: Array in [["ZQSD", "Bouger"], ["Maj", "Sprinter"], ["Espace", "Sauter, planer, piquer"], ["Clics", "Tirer et viser"], ["A", "Grappin"], ["G", "Dash"], ["F", "Onde de choc"], ["T", "Relique"], ["C", "Pont"], ["V", "Rempart"], ["X", "Pilier de lumière"], ["E", "Ouvrir, ramasser"], ["R", "Recharger"], ["M", "Carte"], ["1 à 5", "Choisir un objet"], ["Échap", "Libérer la souris"], ["F11", "Plein écran"]]:
         var cap := PanelContainer.new()
         var style := Ui.box(Ui.TILE, 7)
         style.border_color = Ui.TILE.darkened(0.35)

@@ -84,7 +84,6 @@ var _hook_time := 0.0
 var _alert := 0.0
 var _rope := MeshInstance3D.new()
 var _audio := AudioStreamPlayer3D.new()
-var _skip := 0
 var _calm := 0.0              # après un tir, le sprint attend un instant
 var _flap := 0.0
 var _airtime := 0.0
@@ -99,6 +98,7 @@ var _chill := 0
 var _peace := 0.0             # secondes écoulées depuis la dernière blessure
 var danger := ""              # "lave", "gel" ou rien
 var _skipped := 0.0
+var _pace := 1.0
 
 
 func setup(owner_game: Node3D, fighter_name: String, skin: String, glider: String, side: int) -> void:
@@ -213,13 +213,29 @@ func move(delta: float, direction: Vector3, jump: bool) -> void:
         "ailes": _soar(delta, direction, jump)
         "comete": _comet(delta, direction)
         _: _walk(delta, direction, jump)
-    move_and_slide()
+    _slide(delta)
     if state == "sol" and is_on_wall() and is_on_floor() and direction.length() > 0.2:
         _step_up(direction)
     wind = Vector3.ZERO
     _animate(delta)
     if global_position.y < -45.0:
         take_damage(9999.0, null)
+
+
+# Un combattant lointain avance moins souvent, mais d'un pas plus long.
+func _slide(delta: float) -> void:
+    _pace = maxf(1.0, delta / get_physics_process_delta_time())
+    if _pace < 1.01:
+        _pace = 1.0
+        move_and_slide()
+        return
+    velocity *= _pace
+    move_and_slide()
+    velocity /= _pace
+
+
+func real_speed() -> float:
+    return get_real_velocity().length() / _pace
 
 
 # Seuils, marches et rebords bas : on les franchit en marchant.
@@ -632,7 +648,7 @@ func _pull(delta: float, jump: bool) -> void:
         velocity = velocity.move_toward(Vector3.ZERO, delta * 30.0)
         return
     velocity = velocity.move_toward(dir * HOOK_SPEED, delta * 110.0)
-    var stuck := _hook_time > 0.4 and get_real_velocity().length() < 4.0
+    var stuck := _hook_time > 0.4 and real_speed() < 4.0
     if offset.length() < 1.7 or _hook_time > 2.6 or jump or stuck:
         state = "sol"
         # Élan de sortie : assez haut pour passer par-dessus un rebord
@@ -705,9 +721,8 @@ func _animate(delta: float) -> void:
     _draw_rope()
     # Les personnages lointains sont animés moins souvent
     _skipped += delta
-    _skip += 1
     var far: float = game.camera_position().distance_to(global_position)
-    if far > 45.0 and _skip % (3 if far < 90.0 else 6) != 0:
+    if _skipped < game.rhythm(self, far) - 0.004:
         return
     model.move = global_basis.inverse() * velocity
     model.on_floor = grounded()

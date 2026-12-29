@@ -264,7 +264,7 @@ func _new_peer(id: int, address: String, link: String) -> Dictionary:
     var pc := WebRTCPeerConnection.new()
     var peer := {"address": address, "pc": pc, "open": false, "seen": 0.0, "age": 0.0}
     if pc.initialize(ICE) != OK:
-        close("Le jeu en ligne n'est pas disponible sur cet appareil. Essaie la version navigateur.")
+        close("Extrais tout le dossier du .zip avant de lancer le jeu : il manque un fichier pour le jeu en ligne." if OS.has_feature("windows") else "Le jeu en ligne n'est pas disponible sur cet appareil. Essaie la version navigateur.")
         return peer
     pc.session_description_created.connect(func(type: String, sdp: String) -> void:
         pc.set_local_description(type, sdp)

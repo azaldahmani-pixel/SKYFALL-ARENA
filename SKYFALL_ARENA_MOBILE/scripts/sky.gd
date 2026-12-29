@@ -5,6 +5,7 @@ const Kit := preload("res://scripts/kit.gd")
 
 
 static func setup(parent: Node3D, high: bool) -> Dictionary:
+    Kit.quality(high)
     var world := WorldEnvironment.new()
     var env := Environment.new()
     var sky := Sky.new()
@@ -18,8 +19,12 @@ static func setup(parent: Node3D, high: bool) -> Dictionary:
     mat.sun_angle_max = 8.0
     sky.sky_material = mat
     sky.radiance_size = Sky.RADIANCE_SIZE_64
-    env.background_mode = Environment.BG_SKY
-    env.sky = sky
+    if high:
+        env.background_mode = Environment.BG_SKY
+        env.sky = sky
+    else:
+        env.background_mode = Environment.BG_COLOR
+        env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color(0.62, 0.74, 1.0)
     env.ambient_light_energy = 0.5
@@ -49,7 +54,25 @@ static func setup(parent: Node3D, high: bool) -> Dictionary:
     sun.shadow_blur = 1.4
     sun.shadow_normal_bias = 2.5
     parent.add_child(sun)
-    return {"env": env, "ciel": mat, "soleil": sun}
+    var parts := {"env": env, "ciel": mat, "soleil": sun}
+    if not high:
+        var ball := SphereMesh.new()
+        ball.radius = 850.0
+        ball.height = 1700.0
+        ball.radial_segments = 24
+        ball.rings = 12
+        var paint := ShaderMaterial.new()
+        paint.shader = load("res://assets/ciel_leger.gdshader")
+        paint.set_shader_parameter("sun_way", sun.basis.z)
+        # Dessiné en dernier : seuls les morceaux de ciel visibles coûtent
+        paint.render_priority = 100
+        var dome := MeshInstance3D.new()
+        dome.mesh = ball
+        dome.material_override = paint
+        dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        parent.add_child(dome)
+        parts["dome"] = dome
+    return parts
 
 
 static func clouds(parent: Node3D, near: float, far: float, low: float, high: float, count := 34) -> void:
