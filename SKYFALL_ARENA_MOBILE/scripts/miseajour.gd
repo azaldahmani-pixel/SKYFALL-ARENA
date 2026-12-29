@@ -2,7 +2,7 @@ extends HTTPRequest
 # Une fois par lancement, demande au site le numéro de la dernière version.
 # Sans connexion, il ne se passe rien : le jeu marche pareil.
 
-const SITE := "https://azaldahmani-pixel.github.io/SKYFALL-ARENA/"
+const SITE := "https://skyfallarena.github.io/"
 
 signal known
 

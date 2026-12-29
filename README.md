@@ -2,17 +2,22 @@
 
 Battle Royale 3D en ligne sur une île volante, fait avec Godot 4.5 (GDScript). Toutes les formes, les textures et les sons sont fabriqués par le projet.
 
-- Jouer : https://azaldahmani-pixel.github.io/SKYFALL-ARENA/
-- Android : `SKYFALL_ARENA.apk`
-- Windows : `SKYFALL_ARENA_PC.zip` (tout extraire, puis ouvrir `SKYFALL_ARENA.exe`)
+- Jouer : https://skyfallarena.github.io/
+- Android : https://skyfallarena.github.io/SKYFALL_ARENA.apk
+- Windows : https://skyfallarena.github.io/SKYFALL_ARENA_PC.zip (tout extraire, puis ouvrir `SKYFALL_ARENA.exe`)
 - Projet Godot : dossier `SKYFALL_ARENA_MOBILE` (ou le zip du même nom), à ouvrir avec Godot 4.5 Standard
+
+## Version 0.5.3
+
+- Nouvelle adresse : le site publié est dans le dépôt `SkyfallArena/SkyfallArena.github.io`, le projet Godot reste ici
+- Les pages de ce dépôt renvoient vers la nouvelle adresse. `version.json` prévient les applis 0.5.2 : ne pas l'enlever
 
 ## Version 0.5.2
 
 - Site et jeu utilisables sans connexion : bouton « Garder le jeu ici », reprise après une coupure, mise à jour annoncée
 - Appli et version Windows : annonce d'une nouvelle version dans le lobby
 
-Après chaque export dans `jouer` : `python3 SKYFALL_ARENA_MOBILE/outils/version_site.py` (la version vient de `project.godot`).
+Après chaque export dans le dossier `jouer` du site : `python3 SKYFALL_ARENA_MOBILE/outils/version_site.py ../skyfallarena.github.io` (la version vient de `project.godot`).
 
 ## Version 0.5.1
 
