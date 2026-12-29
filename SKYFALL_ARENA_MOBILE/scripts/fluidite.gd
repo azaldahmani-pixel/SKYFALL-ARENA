@@ -30,7 +30,9 @@ func setup(parts: Dictionary) -> void:
     _high = Save.high()
     _free = not _high or int(Save.data["quality"]) == 0
     if _step < 0:
-        _step = 0 if _high else 2
+        # Qualité fluide : on reprend la netteté trouvée la dernière fois
+        var known := int(Save.data["nettete"])
+        _step = 0 if _high else (clampi(known, 0, LIGHT.size() - 1) if known >= 0 else 2)
     get_viewport().size_changed.connect(_apply)
     _apply()
 
@@ -40,9 +42,13 @@ static func forget() -> void:
     _step = -1
     _slow = false
     _ceiling = 0
+    Save.data["nettete"] = -1
 
 
 func _exit_tree() -> void:
+    if not _high:
+        Save.data["nettete"] = _step
+        Save.store()
     Engine.physics_ticks_per_second = 60
     Engine.max_fps = 0
 

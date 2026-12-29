@@ -28,7 +28,7 @@ static func load_data() -> void:
         "coins": 500, "xp": 0, "skin": "nova", "glider": "delta", "mode": 0,
         "skins": ["nova", "kael"], "gliders": ["delta"],
         "games": 0, "wins": 0, "elims": 0, "best": 0,
-        "nom": "", "quests": {}, "sens": 1.0, "volume": 0.8, "quality": 0, "plein": true, "images": false,
+        "nom": "", "quests": {}, "sens": 1.0, "volume": 0.8, "quality": 0, "plein": true, "images": false, "nettete": -1,
     }
     if FileAccess.file_exists(PATH):
         var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
