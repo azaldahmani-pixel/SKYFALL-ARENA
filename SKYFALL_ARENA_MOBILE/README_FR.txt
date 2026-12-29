@@ -1,4 +1,4 @@
-SKYFALL ARENA - version 0.5.1
+SKYFALL ARENA - version 0.5.2
 ===========================
 Battle Royale 3D fait avec Godot 4 (version Standard, 4.5 conseillée).
 
@@ -6,6 +6,9 @@ OUVRIR LE PROJET SUR PC
 1. Décompresse SKYFALL_ARENA_MOBILE.zip.
 2. Dans Godot : Importer, puis choisis project.godot.
 3. Touche F5 pour jouer.
+
+SANS CONNEXION
+Tous les modes marchent contre l'ordinateur. Seul "Jouer en ligne" demande internet.
 
 MODES
 Battle Royale (24 combattants), 2v2, 3v3, 5v5 (premier à 3 manches).
@@ -30,6 +33,7 @@ items.gd      armes, soins, raretés
 skins.gd      personnages            gliders.gd   planeurs
 island.gd, regions.gd, contrees.gd   la carte
 fluidite.gd   réglage automatique   ecran.gd     plein écran sur PC
+miseajour.gd  annonce d'une nouvelle version
 biomes.gd     couleurs, ciel et règle de chaque milieu
 reliques.gd   les six reliques
 sky.gd        ciel et lumière

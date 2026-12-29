@@ -9,7 +9,10 @@
 <meta property="og:title" content="SKYFALL ARENA">
 <meta property="og:description" content="Battle Royale 3D gratuit, en ligne avec tes amis. Baleine céleste, planeurs, grappin, 21 lieux, 13 climats et 6 reliques.">
 <meta property="og:image" content="https://azaldahmani-pixel.github.io/SKYFALL-ARENA/images/affiche.jpg">
-<link rel="icon" href="jouer/index.icon.png">
+<link rel="icon" href="images/icone-192.png">
+<link rel="apple-touch-icon" href="images/icone-192.png">
+<link rel="manifest" href="app.webmanifest">
+<meta name="apple-mobile-web-app-title" content="SKYFALL">
 <link rel="preload" href="images/exo2-900i.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Exo;src:url(images/exo2-900i.woff2) format("woff2");font-weight:900;font-style:italic;font-display:swap}
@@ -60,6 +63,14 @@ h1{font-size:clamp(58px,12.5vw,150px);line-height:.86;letter-spacing:-.01em;text
 
 .ligne{background:var(--navy);color:#fff}.ligne .trois{margin-bottom:0}
 
+#avis{position:fixed;inset:auto 0 0;z-index:6;background:var(--navy);color:#fff;border-top:3px solid var(--cyan);padding:13px max(5vw,18px);text-align:center}
+.poche{background:#ffdc2b}
+.poche .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 60px;align-items:center}
+.poche .btn{background:var(--navy);color:#fff;box-shadow:0 6px 0 #c98f00;font-size:24px}.poche .btn[hidden]{display:none}.poche .btn:disabled{opacity:.55}
+.poche progress{width:100%;height:16px;margin-top:20px;accent-color:var(--navy);display:block}.poche progress[hidden]{display:none}
+#etat{margin-top:20px;font-size:18px;min-height:3em}
+#effacer{min-height:44px;text-decoration:underline}
+#ios{margin-top:14px;padding-left:1.2em}
 .reliques{background:#f4efe2}
 .rel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 40px;margin-top:38px}
 .rel article{display:grid;grid-template-columns:104px minmax(0,1fr);gap:18px;align-items:center}
@@ -126,7 +137,7 @@ footer{background:var(--navy);color:#c9dcff;padding:26px max(5vw,18px);font-size
 nav a:not(.go){display:none}
 .modes{grid-template-columns:repeat(2,minmax(0,1fr))}.modes a{aspect-ratio:4/5;padding:14px}
 .rel{gap:22px}.bande{grid-template-columns:minmax(0,1fr)}.bande figure:nth-child(n){grid-column:auto;aspect-ratio:16/10}
-.casier .in,.carte .in,.arme,.plus,.trois,.rel{grid-template-columns:minmax(0,1fr)}
+.poche .in,.casier .in,.carte .in,.arme,.plus,.trois,.rel{grid-template-columns:minmax(0,1fr)}
 .scene{height:min(104vw,480px)}.fiche{order:0}
 .hero::after{background:linear-gradient(0deg,var(--sky),#0b1d52d9 12%,#0b1d5200 85%)}
 .btn{padding:10px 32px}
@@ -138,7 +149,7 @@ nav a:not(.go){display:none}
 <header>
   <a href="#haut">SKYFALL</a>
   <nav aria-label="Sections">
-    <a href="#modes">Modes</a><a href="#ligne">En ligne</a><a href="#reliques">Reliques</a><a href="#casier">Casier</a><a href="#armes">Armes</a><a href="#carte">Carte</a><a href="#installer">Installer</a><a class="go" href="jouer/">Jouer</a>
+    <a href="#modes">Modes</a><a href="#ligne">En ligne</a><a href="#poche">Hors ligne</a><a href="#reliques">Reliques</a><a href="#casier">Casier</a><a href="#armes">Armes</a><a href="#carte">Carte</a><a href="#installer">Installer</a><a class="go" href="jouer/">Jouer</a>
   </nav>
 </header>
 
@@ -175,6 +186,21 @@ nav a:not(.go){display:none}
     <div><h3>Partie rapide</h3><p>Choisis un mode, le jeu te met avec les joueurs qui cherchent en même temps que toi.</p></div>
     <div><h3>Salon privé</h3><p>Crée un salon, envoie le code à 5 caractères. Même équipe contre les bots, ou les uns contre les autres.</p></div>
     <div><h3>Bon à savoir</h3><p>Le créateur du salon doit garder le jeu ouvert. Les appareils se parlent en direct : les autres joueurs peuvent voir ton adresse IP, joue avec des gens de confiance.</p></div>
+  </div>
+</div></section>
+
+<section class="band poche" id="poche"><div class="in">
+  <div>
+    <h2>Pas de réseau&nbsp;?<br>Joue quand même.</h2>
+    <p class="lead">Garde le jeu sur ton appareil. Le site et les quatre modes s'ouvrent ensuite sans internet, contre l'ordinateur. Seul «&nbsp;Jouer en ligne&nbsp;» a besoin du réseau.</p>
+    <p class="lead">Sur Android et sur PC, le jeu installé marche déjà sans connexion.</p>
+  </div>
+  <div>
+    <button class="btn" id="garder" hidden>Garder le jeu ici</button>
+    <progress id="barre" max="1" value="0" hidden aria-label="Téléchargement du jeu"></progress>
+    <p id="etat" role="status"></p>
+    <button id="effacer" hidden>Effacer le jeu gardé</button>
+    <ol id="ios" hidden><li>Sur iPhone, ajoute d'abord le site à l'écran d'accueil&nbsp;: bouton Partager, «&nbsp;Sur l'écran d'accueil&nbsp;».</li><li>Ouvre-le depuis cette icône, puis touche «&nbsp;Garder le jeu ici&nbsp;». Sinon Safari peut l'effacer au bout de quelques jours.</li></ol>
   </div>
 </div></section>
 
@@ -246,8 +272,11 @@ nav a:not(.go){display:none}
   <div class="acts"><a class="btn" href="jouer/">JOUER</a><a class="btn alt" href="SKYFALL_ARENA.apk" download>Télécharger l'APK</a><a class="btn alt" href="SKYFALL_ARENA_PC.zip" download>Télécharger pour Windows</a></div>
 </div></section>
 </main>
-<footer><span>SKYFALL ARENA, version 0.5.1</span><a href="demo.html">Première démo 2D</a><span>Les images et la vidéo viennent du jeu.</span></footer>
+<footer><span>SKYFALL ARENA, version 0.5.2</span><a href="demo.html">Première démo 2D</a><span>Les images et la vidéo viennent du jeu.</span></footer>
 
+<p id="avis" role="status" hidden></p>
+<script src="version.js"></script>
+<script src="hors-ligne.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);

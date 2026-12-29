@@ -3,6 +3,7 @@ extends Node3D
 
 const Save := preload("res://scripts/save.gd")
 const Ui := preload("res://scripts/ui.gd")
+const MiseAJour := preload("res://scripts/miseajour.gd")
 const Fluidite := preload("res://scripts/fluidite.gd")
 const Ecran := preload("res://scripts/ecran.gd")
 const Kit := preload("res://scripts/kit.gd")
@@ -58,6 +59,11 @@ func _ready() -> void:
     _music.volume_db = -13.0
     _music.play()
     _make_ui()
+    var checker := MiseAJour.new()
+    checker.known.connect(func() -> void:
+        if MiseAJour.available() and _tab == "jouer" and not (_menu and _menu.visible):
+            _open("jouer", false))
+    add_child(checker)
     if Net.current:
         Net.current.back_to_room()
         _watch_net()
@@ -407,6 +413,14 @@ func _tab_jouer() -> void:
         label.add_theme_constant_override("shadow_offset_x", 0)
         label.add_theme_constant_override("shadow_offset_y", 5)
         brand.add_child(label)
+
+    if MiseAJour.available():
+        var update := Ui.button("Mise à jour %s : télécharger" % MiseAJour.latest, 20, Ui.CORAL, func() -> void:
+            _click()
+            OS.shell_open(MiseAJour.SITE + "#installer"), Ui.PAPER, 12)
+        update.position = Vector2(48, 286)
+        update.custom_minimum_size = Vector2(400, 54)
+        _content.add_child(update)
 
     # Défi le plus avancé
     var best := ""
@@ -1034,6 +1048,12 @@ func _tab_reglages() -> void:
     _switch(more, "IMAGES PAR SECONDE", bool(Save.data["images"]), func() -> void: Save.data["images"] = not Save.data["images"])
     if Ecran.desktop():
         _switch(more, "PLEIN ÉCRAN (F11)", Ecran.is_full(), Ecran.toggle)
+    var state := "Version " + MiseAJour.current()
+    if MiseAJour.latest != "":
+        state += ". La %s est disponible sur le site." % MiseAJour.latest if MiseAJour.available() else ", c'est la dernière."
+    else:
+        state += "."
+    column.add_child(_note(state + " Sans connexion, tous les modes marchent contre l'ordinateur.", 15, Ui.MUTED))
     column.add_child(Ui.label("Commandes PC", 22, Ui.PAPER, true))
     var keys := GridContainer.new()
     keys.columns = 4
