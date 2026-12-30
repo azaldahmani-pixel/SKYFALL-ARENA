@@ -26,6 +26,7 @@ func grounded() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+    _mark_step()
     if game.finished:
         emote = "groove"
     _alert = maxf(0.0, _alert - delta)

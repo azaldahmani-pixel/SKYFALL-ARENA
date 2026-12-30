@@ -52,6 +52,14 @@ var pitch := 0.0
 var power := 1.0
 var emote := ""
 var fire_wait := 0.0
+# Qualité fluide : le calcul avance trente fois par seconde, l'image glisse entre deux positions
+var _was := Vector3.ZERO
+var _was_turn := 0.0
+var _mark := 0
+var _span := 1
+# Tremplins et colonnes de vent à moins de 14 m
+var _pads: Array[Vector3] = []
+var _lifts: Array[Dictionary] = []
 var dash_wait := 0.0
 var wave_wait := 0.0
 var hooks := HOOK_CHARGES
@@ -163,6 +171,8 @@ func reset() -> void:
     slots[0] = Items.weapon("pistolet")
     slot = -1
     select(0)
+    model.position = Vector3.ZERO
+    model.rotation.y = 0.0
     model.glider.open = 0.0
     model.glider.fold()
     set_physics_process(true)
@@ -228,10 +238,13 @@ func _slide(delta: float) -> void:
     if _pace < 1.01:
         _pace = 1.0
         move_and_slide()
-        return
-    velocity *= _pace
-    move_and_slide()
-    velocity /= _pace
+    else:
+        velocity *= _pace
+        move_and_slide()
+        velocity /= _pace
+    # Coincé entre deux pentes : la vitesse de chute ne s'accumule pas, sinon on finirait par traverser le sol
+    if velocity.y < -12.0 and get_real_velocity().y / _pace > velocity.y * 0.3:
+        velocity.y = -4.0
 
 
 func real_speed() -> float:
@@ -253,7 +266,8 @@ func _step_up(direction: Vector3) -> void:
 
 
 func _timers(delta: float) -> void:
-    fire_wait = maxf(0.0, fire_wait - delta)
+    # Le petit reste compte pour le tir suivant : même cadence à 30 ou 60 calculs par seconde
+    fire_wait = maxf(-minf(delta, 0.034), fire_wait - delta)
     dash_wait = maxf(0.0, dash_wait - delta)
     wave_wait = maxf(0.0, wave_wait - delta)
     _alert = maxf(0.0, _alert - delta)
@@ -267,6 +281,15 @@ func _timers(delta: float) -> void:
         _soil_wait = randf_range(0.07, 0.1)
         soil = game.island.soil(global_position)
         danger = game.island.hazard(global_position)
+        _pads.clear()
+        for pad: Vector3 in game.island.jump_pads:
+            if absf(pad.x - global_position.x) < 14.0 and absf(pad.z - global_position.z) < 14.0:
+                _pads.append(pad)
+        _lifts.clear()
+        for lift: Dictionary in game.island.lifts:
+            var foot: Vector3 = lift["pos"]
+            if absf(foot.x - global_position.x) < 14.0 and absf(foot.z - global_position.z) < 14.0:
+                _lifts.append(lift)
         if danger == "gel":
             _chill += 1
             if _chill % 6 == 0:
@@ -412,7 +435,7 @@ func _walk(delta: float, direction: Vector3, jump: bool) -> void:
         if jump:
             velocity.y = JUMP * soil["jump"] * (1.32 if danger == "gel" else 1.0)
             play("saut")
-        for pad: Vector3 in game.island.jump_pads:
+        for pad in _pads:
             if pad.distance_squared_to(global_position) < 2.6:
                 velocity.y = 23.0
                 play("tremplin")
@@ -598,7 +621,7 @@ func hostile_to_me() -> bool:
 # Colonnes de vent : elles portent jusqu'en haut, même sans grappin.
 func _rise(delta: float) -> void:
     lifted = false
-    for lift: Dictionary in game.island.lifts:
+    for lift in _lifts:
         var foot: Vector3 = lift["pos"]
         var offset := global_position - foot
         if absf(offset.x) > 1.7 or absf(offset.z) > 1.7 or offset.y < -0.6 or global_position.y > lift["top"] or Vector2(offset.x, offset.z).length() > 1.7:
@@ -717,11 +740,50 @@ func push(force: Vector3) -> void:
     velocity.y = 6.5
 
 
+# À appeler juste avant d'avancer : retient d'où l'on part.
+func _mark_step() -> void:
+    var now := Engine.get_physics_frames()
+    _span = clampi(now - _mark, 1, 3)
+    _mark = now
+    _was = global_position
+    _was_turn = rotation.y
+
+
+# Qualité fluide, à chaque image : place le personnage entre ses deux dernières positions.
+# « part » : avancée de l'image entre deux pas de calcul, 1 pour montrer la position exacte.
+func present(delta: float, part: float) -> void:
+    if not alive:
+        return
+    var far: float = game.camera_position().distance_to(global_position)
+    var left := 0.0
+    if part < 1.0 and far < 70.0:
+        left = 1.0 - minf(1.0, (Engine.get_physics_frames() - _mark + part) / _span)
+    var gap := global_position - _was
+    if left <= 0.0 or gap.length_squared() > 30.0:
+        # Arrivé, ou déplacé d'un coup : aucun glissement
+        if model.position != Vector3.ZERO or model.rotation.y != 0.0:
+            model.position = Vector3.ZERO
+            model.rotation.y = 0.0
+    else:
+        model.position = global_basis.inverse() * gap * -left
+        model.rotation.y = 0.0 if game.player == self else -angle_difference(_was_turn, rotation.y) * left
+    _pose(delta, far)
+
+
+# Là où on voit le personnage à cet instant.
+func shown() -> Vector3:
+    return model.global_position
+
+
 func _animate(delta: float) -> void:
+    if not game.light:
+        _pose(delta, game.camera_position().distance_to(global_position))
+
+
+func _pose(delta: float, far: float) -> void:
     _draw_rope()
     # Les personnages lointains sont animés moins souvent
     _skipped += delta
-    var far: float = game.camera_position().distance_to(global_position)
     if _skipped < game.rhythm(self, far) - 0.004:
         return
     model.move = global_basis.inverse() * velocity
@@ -903,7 +965,7 @@ func shoot(target: Vector3, extra_spread: float) -> void:
         reload()
         return
     held["ammo"] -= 1
-    fire_wait = stats["delay"]
+    fire_wait = float(stats["delay"]) + minf(fire_wait, 0.0)
     _calm = 0.45
     if veiled():
         relic_time = 0.0

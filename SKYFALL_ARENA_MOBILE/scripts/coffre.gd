@@ -96,7 +96,7 @@ static func _make() -> void:
     lid.lathe(Vector3(0, 0.02, 0.76), Vector3.BACK, [[0, 0.13], [0.05, 0.12], [0.06, 0.09], [0.03, 0.08]], gold, 18, Kit.METAL)
     lid.loft([[Vector3(0, -0.08, 0.81), 0.005, 0.005, cyan], [Vector3(0, 0.02, 0.82), 0.075, 0.05, cyan], [Vector3(0, 0.12, 0.81), 0.005, 0.005, Color.WHITE]], 6, Vector3.RIGHT, Vector3.BACK, Kit.GLOW)
     lid.loft([[Vector3(0, 0.28, 0.36), 0.1, 0.07, cyan.darkened(0.2)], [Vector3(0, 0.36, 0.36), 0.12, 0.085, cyan], [Vector3(0, 0.5, 0.36), 0.005, 0.005, Color.WHITE]], 6, Vector3.RIGHT, Vector3.BACK, Kit.GLOW)
-    _meshes = {"base": base.commit(), "couvercle": lid.commit()}
+    _meshes = {"base": base.commit(true), "couvercle": lid.commit(true)}
     var shader := Shader.new()
     shader.code = """
 shader_type spatial;

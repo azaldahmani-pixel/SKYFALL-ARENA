@@ -1,4 +1,4 @@
-SKYFALL ARENA - version 0.5.3
+SKYFALL ARENA - version 0.5.4
 ===========================
 Battle Royale 3D fait avec Godot 4 (version Standard, 4.5 conseillée).
 

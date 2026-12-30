@@ -41,14 +41,16 @@ func _physics_process(step: float) -> void:
         return
     var delta := minf(_wait, 0.07)
     _wait = 0.0
+    _mark_step()
     if game.finished:
         emote = "groove"
         move(delta, Vector3.ZERO, false)
         return
     _think -= delta
     if _think <= 0.0:
-        _think = randf_range(0.25, 0.45)
         _period = game.period(global_position)
+        # Loin de tout joueur, on se décide un peu moins souvent
+        _think = randf_range(0.25, 0.45) * (1.6 if _period > 0.05 else 1.0)
         _decide()
 
     var to_goal := goal - global_position

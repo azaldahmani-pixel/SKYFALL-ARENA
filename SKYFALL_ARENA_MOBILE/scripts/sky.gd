@@ -75,21 +75,30 @@ static func setup(parent: Node3D, high: bool) -> Dictionary:
     return parts
 
 
-static func clouds(parent: Node3D, near: float, far: float, low: float, high: float, count := 34) -> void:
+static func clouds(parent: Node3D, near: float, far: float, low: float, high: float, count := 34, fine := true) -> void:
+    # Qualité fluide : la même silhouette avec dix fois moins de triangles
+    var sides := 12 if fine else 7
     var kit := Kit.new()
     for q: Array in [[0.0, 0.0, 0.0, 1.0], [1.05, -0.12, 0.2, 0.75], [-1.0, -0.15, 0.1, 0.8], [0.45, 0.32, -0.2, 0.7], [-0.45, 0.28, 0.1, 0.62], [1.75, -0.25, 0.0, 0.45], [-1.7, -0.28, 0.15, 0.48]]:
-        kit.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.62, q[3] * 0.85), Color(1, 1, 1), 12, 8)
-    var multi := MultiMesh.new()
-    multi.transform_format = MultiMesh.TRANSFORM_3D
-    multi.mesh = kit.commit()
-    multi.instance_count = count
+        kit.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.62, q[3] * 0.85), Color(1, 1, 1), sides, 8 if fine else 4)
+    var shape := kit.commit()
     var rng := RandomNumberGenerator.new()
     rng.seed = 5
+    # Par quartiers de ciel : ceux qui sont derrière la caméra ne coûtent rien
+    var parts := {}
     for i in count:
         var a := i * 2.4
         var pos := Vector3(cos(a), 0, sin(a)) * rng.randf_range(near, far) + Vector3(0, rng.randf_range(low, high), 0)
-        multi.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(9, 24)), pos))
-    var node := MultiMeshInstance3D.new()
-    node.multimesh = multi
-    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    parent.add_child(node)
+        var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(9, 24)), pos)
+        parts.get_or_add(floori(fposmod(a, TAU) / TAU * 6.0), []).append(xf)
+    for part: int in parts:
+        var multi := MultiMesh.new()
+        multi.transform_format = MultiMesh.TRANSFORM_3D
+        multi.mesh = shape
+        multi.instance_count = parts[part].size()
+        for i in parts[part].size():
+            multi.set_instance_transform(i, parts[part][i])
+        var node := MultiMeshInstance3D.new()
+        node.multimesh = multi
+        node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        parent.add_child(node)

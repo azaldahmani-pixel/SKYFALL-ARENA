@@ -9,6 +9,15 @@ Battle Royale 3D en ligne sur une île volante, fait avec Godot 4.5 (GDScript). 
 - Linux (64 bits) : https://skyfallarena.github.io/SKYFALL_ARENA_LINUX.tar.gz
 - Projet Godot : dossier `SKYFALL_ARENA_MOBILE` (ou le zip du même nom), à ouvrir avec Godot 4.5 Standard
 
+## Version 0.5.4
+
+Qualité Fluide, pour les téléphones modestes :
+
+- Le jeu calcule 30 fois par seconde et glisse entre deux positions à l'image (`fighter.gd`, `present`)
+- Décor fondu par secteur, et deux horizons simplifiés par quartier (`outils/cuisson.gd` écrit `ile.scn`, `decor.scn` et `decor_leger.scn`)
+- Interface dessinée depuis une seule planche (`outils/planche.gd`)
+- Palier de 40 ou 45 images par seconde avant celui de 30, si l'écran est à 120 ou 90 Hz
+
 ## Version 0.5.3
 
 - Versions Mac et Linux. `.github/workflows/essai_mac.yml` ouvre la version Mac publiée sur un vrai Mac et y joue une partie

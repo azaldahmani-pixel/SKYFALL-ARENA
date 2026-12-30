@@ -56,7 +56,9 @@ const FLATS := [
     [STORM, 28.0, 44.0, 0.85], [STARS, 24.0, 40.0, 1.0], [CANYON, 34.0, 50.0, 0.9], [DESERT, 26.0, 44.0, 0.6],
 ]
 const CELL := 45.0
-const SIGHT := 150.0
+const QUARTER := 135.0        # taille d'un quartier, remplacé de loin par son horizon
+const NEAR := 105.0           # distance de ce remplacement
+const DEEP := 230.0           # au-delà, un horizon plus simple encore suffit
 const WHITE := Color(0.9, 0.92, 0.95)
 const CYAN := Color(0.25, 0.9, 1.0)
 const PINK := Color(1.0, 0.35, 0.75)
@@ -83,12 +85,15 @@ var _trunks: Array[Vector4] = []
 var _homes: Array[Vector3] = []   # x, z et rayon des maisons
 var _flames: Array[Transform3D] = []
 var _spinners: Array[Node3D] = []
-var _far: Array[Array] = []
+var _small: Array[GeometryInstance3D] = []
+var _quarters := {}           # quartier : {"vues": [de près, horizon, grand horizon], "vu": laquelle est montrée}
 var _low := false
 var _wind_axis := Vector2.from_angle(0.5)
 
 
 const BAKED := "res://assets/ile.scn"
+const DECOR := "res://assets/decor.scn"
+const DECOR_LIGHT := "res://assets/decor_leger.scn"
 const LISTS := ["chests", "loot_spots", "jump_pads", "lifts", "crystals", "relic_spots", "rods"]
 
 
@@ -108,11 +113,17 @@ func build(light := false, fresh := false) -> void:
         for node: Node in scene.get_children():
             if node.has_meta("tour"):
                 _spinners.append(node)
-            if light and node.has_meta("herbe"):
-                node.multimesh.visible_instance_count = int(node.multimesh.instance_count * 0.3)
-            if light and node is MultiMeshInstance3D and node.multimesh.mesh is ArrayMesh:
-                _far.append([node, node.visibility_range_end])
+        var decor: Node3D = load(DECOR_LIGHT if light else DECOR).instantiate()
+        add_child(decor)
         if light:
+            for node: Node in scene.get_children() + decor.get_children():
+                if node.has_meta("horizon"):
+                    _quarter(node.get_meta("horizon"))["vues"][node.get_meta("niveau")].append(node)
+                elif node.has_meta("quartier"):
+                    _quarter(node.get_meta("quartier"))["vues"][0].append(node)
+                elif node is GeometryInstance3D and node.get_parent() == decor:
+                    _small.append(node)
+            sight(Vector3(0, 200, 0))
             var ground_mat: ShaderMaterial = scene.get_meta("sol")
             ground_mat.shader = load("res://assets/sol_leger.gdshader")
         return
@@ -168,14 +179,36 @@ func _split_solids() -> void:
     _body.free()
 
 
-# Qualité légère : au sol, le décor lointain n'est pas dessiné ; vu du ciel, tout réapparaît.
-func sight(low: bool) -> void:
-    if low == _low:
+func _quarter(key: Vector2i) -> Dictionary:
+    if not _quarters.has(key):
+        _quarters[key] = {"vues": [[], [], []], "vu": -1}
+    return _quarters[key]
+
+
+# Qualité fluide : chaque quartier lointain est remplacé par son horizon, en un seul dessin.
+func sight(eye: Vector3) -> void:
+    if _quarters.is_empty():
         return
-    _low = low
-    for row: Array in _far:
-        var full: float = row[1]
-        row[0].visibility_range_end = full if not low else (SIGHT if full == 0.0 else full * 0.55)
+    var low := eye.y < 62.0
+    if low != _low:
+        _low = low
+        for node in _small:
+            node.visibility_range_end = 60.0 if low else 1.0
+    for key: Vector2i in _quarters:
+        var quarter: Dictionary = _quarters[key]
+        var corner := Vector2(key) * QUARTER
+        var flat := Vector2(eye.x, eye.z)
+        var gap := flat.distance_to(flat.clamp(corner, corner + Vector2.ONE * QUARTER))
+        var far := Vector2(gap, maxf(0.0, eye.y - 40.0)).length()
+        # Un peu de marge pour ne pas hésiter à la frontière
+        var now: int = quarter["vu"]
+        var view := 0 if far < NEAR + (12.0 if now == 0 else 0.0) else (1 if far < DEEP + (15.0 if now == 1 else 0.0) else 2)
+        if view == now:
+            continue
+        quarter["vu"] = view
+        for k in 3:
+            for node: Node3D in quarter["vues"][k]:
+                node.visible = k == view
 
 
 # Écarte le butin tombé dans un tronc ou un rocher.

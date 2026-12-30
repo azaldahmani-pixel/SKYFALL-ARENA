@@ -24,6 +24,7 @@ const Coffre := preload("res://scripts/coffre.gd")
 const Reliques := preload("res://scripts/reliques.gd")
 const Climat := preload("res://scripts/climat.gd")
 const Singularite := preload("res://scripts/singularite.gd")
+const CASE := 30.0            # côté des cases où sont rangés les coffres
 
 const ROYALE_SIZE := 24
 const ROUNDS := 3
@@ -41,6 +42,8 @@ var player: Player
 var hud: Hud
 var fighters: Array[Node3D] = []
 var loots: Array[Dictionary] = []
+var _chest_grid := {}
+var _turning: Array[Node3D] = []   # butin assez proche pour tourner sur lui-même
 var chests: Array[Dictionary] = []
 var finished := false
 var elapsed := 0.0
@@ -112,7 +115,7 @@ func _ready() -> void:
     var parts := SkyMaker.setup(self, high)
     add_child(fluid)
     fluid.setup(parts)
-    SkyMaker.clouds(self, 395.0, 720.0, -80.0, 55.0, 52)
+    SkyMaker.clouds(self, 395.0, 720.0, -80.0, 55.0, 52, high)
     _ui_audio.max_polyphony = 5
     add_child(_ui_audio)
     _burst_mesh.radius = 0.06
@@ -240,7 +243,7 @@ func period(at: Vector3) -> float:
             if fighter is Reflet:
                 near = minf(near, fighter.global_position.distance_to(at))
     if light:
-        return 0.0 if near < 40.0 else (1.0 / 30.0 if near < 100.0 else 1.0 / 15.0)
+        return 0.0 if near < 45.0 else 1.0 / 15.0
     return 0.0 if near < 90.0 else 1.0 / 30.0
 
 
@@ -249,9 +252,9 @@ func rhythm(fighter: Node3D, far: float) -> float:
     if fighter == player:
         return 0.0
     if far > 5.0 and not player.camera.is_position_in_frustum(fighter.chest()):
-        return 0.066 if far < 30.0 else 0.2
+        return 0.066 if far < 30.0 else (0.5 if light else 0.2)
     if light:
-        return 0.0 if far < 16.0 else (0.033 if far < 45.0 else (0.05 if far < 90.0 else 0.1))
+        return 0.0 if far < 16.0 else (0.033 if far < 45.0 else (0.066 if far < 90.0 else 0.2))
     return 0.0 if far < 45.0 else (0.05 if far < 90.0 else 0.1)
 
 
@@ -531,6 +534,11 @@ func _add_chest(xf: Transform3D) -> void:
     var node := Coffre.new()
     node.transform = xf
     add_child(node)
+    # Rangé aussi dans les cases voisines : une seule case suffit pour tout trouver à 30 m
+    var cell := Vector2i(floori(xf.origin.x / CASE), floori(xf.origin.z / CASE))
+    for x in [-1, 0, 1]:
+        for y in [-1, 0, 1]:
+            _chest_grid.get_or_add(cell + Vector2i(x, y), []).append(chests.size())
     chests.append({"node": node, "pos": xf.origin, "open": false, "asked": -9.0})
 
 
@@ -542,6 +550,10 @@ func spawn_loot(list: Array, from := Vector3.INF) -> void:
         _add_loot(row[0], row[1], _loot_id, from)
         _loot_id += 1
     tell({"t": "butin", "l": sent, "de": from})
+
+
+func _chests_near(pos: Vector3) -> Array:
+    return _chest_grid.get(Vector2i(floori(pos.x / CASE), floori(pos.z / CASE)), [])
 
 
 func open_chest(which: int, fighter: Node3D) -> void:
@@ -611,7 +623,8 @@ func nearest_loot(fighter: Node3D, reach: float) -> Vector3:
         if gap < best and absf(pos.y - here.y) < 2.5 and useful(fighter, loot["item"]) and not is_outside(pos) and _on_island(pos):
             best = gap
             found = pos
-    for chest in chests:
+    for i: int in _chests_near(here):
+        var chest := chests[i]
         var pos: Vector3 = chest["pos"]
         var gap := pos.distance_to(here)
         if not chest["open"] and gap < best and absf(pos.y - here.y) < 2.5 and not is_outside(pos) and _on_island(pos):
@@ -631,7 +644,7 @@ func pick_up(fighter: Node3D) -> void:
         if here.distance_squared_to(loots[i]["pos"]) < 3.2 and useful(fighter, loots[i]["item"]):
             _take(fighter, loots[i], false)
     if fighter != player:
-        for i in chests.size():
+        for i: int in _chests_near(here):
             if not chests[i]["open"] and here.distance_squared_to(chests[i]["pos"]) < 5.0:
                 open_chest(i, fighter)
 
@@ -676,7 +689,7 @@ func _drop(pos: Vector3, item: Dictionary) -> void:
 # Ce que le bouton d'action ferait maintenant.
 func action_for(fighter: Node3D) -> Dictionary:
     var here := fighter.global_position
-    for i in chests.size():
+    for i: int in _chests_near(here):
         if not chests[i]["open"] and here.distance_squared_to(chests[i]["pos"]) < 6.0:
             return {"text": "OUVRIR LE COFFRE", "chest": i}
     for loot in loots:
@@ -858,7 +871,8 @@ func _physics_process(delta: float) -> void:
         get_tree().change_scene_to_file("res://scenes/Main.tscn")
         return
     _tick += 1
-    player.update_camera(delta)
+    if not light:
+        player.update_camera(delta)
     climat.update(delta)
     _send_wait += delta
     if net and _send_wait > 0.0625:
@@ -922,19 +936,32 @@ func _countdown(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+    if light:
+        # Trente calculs par seconde suffisent : entre deux, tout glisse d'une position à l'autre
+        var part: float = fluid.part()
+        if whale and not waiting:
+            whale.place(whale.travelled - whale.SPEED * get_physics_process_delta_time() * (1.0 - part))
+        for fighter in fighters:
+            fighter.present(delta, part)
+        player.update_camera(delta)
     var here := camera_position()
     if Engine.get_process_frames() % 20 == 0:
-        island.sight(here.y < 62.0)
-    for loot in loots:
-        if here.distance_squared_to(loot["pos"]) < 2500.0:
-            loot["spin"].rotation.y += delta * 1.6
+        island.sight(here)
+        _turning.clear()
+        for loot in loots:
+            if here.distance_squared_to(loot["pos"]) < 2500.0:
+                _turning.append(loot["spin"])
+    for k in _turning.size():
+        if is_instance_valid(_turning[k]):
+            _turning[k].rotation.y += delta * 1.6
 
 
 # Le bourdonnement doux du coffre fermé le plus proche aide à le trouver.
 func _place_hum() -> void:
     var best := 300.0
     var found := Vector3.INF
-    for chest in chests:
+    for i: int in _chests_near(player.global_position):
+        var chest := chests[i]
         var gap: float = chest["pos"].distance_squared_to(player.global_position)
         if gap < best and not chest["open"]:
             best = gap

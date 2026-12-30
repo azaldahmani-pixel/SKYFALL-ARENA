@@ -139,6 +139,11 @@ func at(distance: float) -> Vector2:
 
 func advance(distance: float) -> void:
     travelled = distance
+    place(distance)
+
+
+# Se montre à cette distance du départ, sans changer le trajet.
+func place(distance: float) -> void:
     var p := at(distance)
     global_position = Vector3(p.x, HEIGHT + sin(distance * 0.03) * 2.0, p.y)
     rotation = Vector3(cos(distance * 0.03) * 0.02, atan2(-cos(angle), -sin(angle)), 0)

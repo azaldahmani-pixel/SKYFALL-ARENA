@@ -15,6 +15,7 @@ var _arm := SpringArm3D.new()
 var _jump := false
 var _shake := 0.0
 var _kick := 0.0
+var _boom := 4.4
 var _was_firing := false
 
 
@@ -126,6 +127,7 @@ func _direction() -> Vector3:
 
 
 func _physics_process(delta: float) -> void:
+    _mark_step()
     if game.finished:
         aiming = false
         emote = "victoire"
@@ -149,7 +151,14 @@ func _physics_process(delta: float) -> void:
     _scan_hook()
 
 
-# Appelé par la partie à chaque image physique, même après l'élimination.
+# Tourne tout de suite avec le regard, sans attendre le prochain calcul.
+func present(delta: float, part: float) -> void:
+    if alive and not game.finished:
+        rotation.y = yaw
+    super(delta, part)
+
+
+# Appelé par la partie à chaque image, même après l'élimination.
 func update_camera(delta: float) -> void:
     if not is_instance_valid(focus):
         focus = self
@@ -198,12 +207,17 @@ func update_camera(delta: float) -> void:
     camera.fov = lerpf(camera.fov, target_fov, k if not zoom else 1.0 - exp(-delta * 24.0))
     _arm.spring_length = lerpf(_arm.spring_length, length, k)
     _arm.position.x = lerpf(_arm.position.x, side, k)
-    _rig.global_position = focus.global_position + Vector3(0, height, 0)
+    _rig.global_position = focus.shown() + Vector3(0, height, 0)
     _shake = maxf(0.0, _shake - delta * 3.0)
     _kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 9.0))
     var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.012
     _rig.rotation = Vector3(0, yaw + shake.x + (PI if game.finished and alive else 0.0), 0)
     _arm.rotation.x = pitch + shake.y + _kick
+    if game.light:
+        # Le recul contre les murs est calculé trente fois par seconde : on l'adoucit
+        var reach := _arm.get_hit_length()
+        _boom = lerpf(_boom, reach, 1.0 - exp(-delta * (45.0 if reach < _boom else 20.0)))
+        camera.position.z = _boom
     model.visible = not zoom or _arm.get_hit_length() > 1.0
 
 
