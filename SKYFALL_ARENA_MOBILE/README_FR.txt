@@ -14,13 +14,13 @@ MODES
 Battle Royale (24 combattants), 2v2, 3v3, 5v5 (premier à 3 manches).
 En ligne jusqu'à 10 joueurs ; les places vides sont prises par l'ordinateur.
 
-COMMANDES PC
+COMMANDES CLAVIER
 ZQSD bouger - Maj sprinter (10 s, puis 10 s de souffle) - Souris viser
 Clic gauche tirer ou se soigner - Clic droit viser
 Espace sauter, planer, piquer - A grappin - G dash - F onde de choc
 T relique - C pont - V rempart - X pilier
 E ouvrir ou ramasser - R recharger - 1 à 5 ou molette changer d'objet
-M carte - Échap libérer la souris - F11 plein écran
+M carte - Échap libérer la souris - F11 plein écran (Mac : Ctrl + Cmd + F)
 
 TÉLÉPHONE
 Joystick à gauche (pousse au-delà du cercle, vers le haut, pour sprinter),

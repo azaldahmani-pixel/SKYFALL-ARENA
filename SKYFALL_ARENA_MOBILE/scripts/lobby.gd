@@ -1047,20 +1047,20 @@ func _tab_reglages() -> void:
     column.add_child(more)
     _switch(more, "IMAGES PAR SECONDE", bool(Save.data["images"]), func() -> void: Save.data["images"] = not Save.data["images"])
     if Ecran.desktop():
-        _switch(more, "PLEIN ÉCRAN (F11)", Ecran.is_full(), Ecran.toggle)
+        _switch(more, "PLEIN ÉCRAN (%s)" % Ecran.shortcut().to_upper(), Ecran.is_full(), Ecran.toggle)
     var state := "Version " + MiseAJour.current()
     if MiseAJour.latest != "":
         state += ". La %s est disponible sur le site." % MiseAJour.latest if MiseAJour.available() else ", c'est la dernière."
     else:
         state += "."
     column.add_child(_note(state + " Sans connexion, tous les modes marchent contre l'ordinateur.", 15, Ui.MUTED))
-    column.add_child(Ui.label("Commandes PC", 22, Ui.PAPER, true))
+    column.add_child(Ui.label("Commandes clavier", 22, Ui.PAPER, true))
     var keys := GridContainer.new()
     keys.columns = 4
     keys.add_theme_constant_override("h_separation", 12)
     keys.add_theme_constant_override("v_separation", 8)
     column.add_child(keys)
-    for pair: Array in [["ZQSD", "Bouger"], ["Maj", "Sprinter"], ["Espace", "Sauter, planer, piquer"], ["Clics", "Tirer et viser"], ["A", "Grappin"], ["G", "Dash"], ["F", "Onde de choc"], ["T", "Relique"], ["C", "Pont"], ["V", "Rempart"], ["X", "Pilier de lumière"], ["E", "Ouvrir, ramasser"], ["R", "Recharger"], ["M", "Carte"], ["1 à 5", "Choisir un objet"], ["Échap", "Libérer la souris"], ["F11", "Plein écran"]]:
+    for pair: Array in [["ZQSD", "Bouger"], ["Maj", "Sprinter"], ["Espace", "Sauter, planer, piquer"], ["Clics", "Tirer et viser"], ["A", "Grappin"], ["G", "Dash"], ["F", "Onde de choc"], ["T", "Relique"], ["C", "Pont"], ["V", "Rempart"], ["X", "Pilier de lumière"], ["E", "Ouvrir, ramasser"], ["R", "Recharger"], ["M", "Carte"], ["1 à 5", "Choisir un objet"], ["Échap", "Libérer la souris"], [Ecran.shortcut(), "Plein écran"]]:
         var cap := PanelContainer.new()
         var style := Ui.box(Ui.TILE, 7)
         style.border_color = Ui.TILE.darkened(0.35)

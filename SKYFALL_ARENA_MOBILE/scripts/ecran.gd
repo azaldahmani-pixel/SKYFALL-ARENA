@@ -1,7 +1,11 @@
 extends Node
-# Chargé au démarrage. Sur ordinateur : plein écran, F11 pour en sortir ou y revenir.
+# Chargé au démarrage. Sur ordinateur : plein écran, F11 (Ctrl + Cmd + F sur Mac) pour en sortir ou y revenir.
 
 const Save := preload("res://scripts/save.gd")
+
+
+static func shortcut() -> String:
+    return "Ctrl + Cmd + F" if OS.has_feature("macos") else "F11"
 
 
 static func desktop() -> bool:
@@ -39,6 +43,7 @@ static func is_full() -> bool:
 
 func _input(event: InputEvent) -> void:
     if desktop() and event is InputEventKey and event.pressed and not event.echo:
-        if event.keycode == KEY_F11 or event.keycode == KEY_ENTER and event.alt_pressed:
+        var mac: bool = event.keycode == KEY_F and event.ctrl_pressed and event.meta_pressed
+        if mac or event.keycode == KEY_F11 or event.keycode == KEY_ENTER and event.alt_pressed:
             toggle()
             get_viewport().set_input_as_handled()
