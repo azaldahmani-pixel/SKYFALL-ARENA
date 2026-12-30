@@ -41,7 +41,9 @@ jobs:
       - name: Lobby et partie
         run: |
           SORTIE="$PWD/sortie" perl -e 'alarm 420; exec @ARGV' "jeu/SKYFALL ARENA.app/Contents/MacOS/SKYFALL ARENA" --windowed --resolution 480x270 --audio-driver Dummy -s "$PWD/SKYFALL_ARENA_MOBILE/outils/essai_mac/vue.gd" 2>&1 | tee sortie/vue.txt
-          grep -q "ESSAI partie" sortie/vue.txt
+          echo "ESSAI code de sortie : ${PIPESTATUS[0]}" | tee sortie/code.txt
+          grep -q "ESSAI .* partie, images" sortie/vue.txt
+          grep -q "sortie : 0$" sortie/code.txt
       - name: Jeu en ligne à deux
         if: success() || failure()
         run: |
