@@ -5,10 +5,13 @@ Battle Royale 3D en ligne sur une île volante, fait avec Godot 4.5 (GDScript). 
 - Jouer : https://skyfallarena.github.io/
 - Android : https://skyfallarena.github.io/SKYFALL_ARENA.apk
 - Windows : https://skyfallarena.github.io/SKYFALL_ARENA_PC.zip (tout extraire, puis ouvrir `SKYFALL_ARENA.exe`)
+- Mac (Apple Silicon et Intel) : https://skyfallarena.github.io/SKYFALL_ARENA_MAC.zip
+- Linux (64 bits) : https://skyfallarena.github.io/SKYFALL_ARENA_LINUX.tar.gz
 - Projet Godot : dossier `SKYFALL_ARENA_MOBILE` (ou le zip du même nom), à ouvrir avec Godot 4.5 Standard
 
 ## Version 0.5.3
 
+- Versions Mac et Linux. `.github/workflows/essai_mac.yml` ouvre la version Mac publiée sur un vrai Mac et y joue une partie
 - Nouvelle adresse : le site publié est dans le dépôt `SkyfallArena/SkyfallArena.github.io`, le projet Godot reste ici
 - Les pages de ce dépôt renvoient vers la nouvelle adresse. `version.json` prévient les applis 0.5.2 : ne pas l'enlever
 
