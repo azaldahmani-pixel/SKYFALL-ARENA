@@ -17,7 +17,7 @@ jobs:
       matrix:
         mac: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 12
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +40,7 @@ jobs:
           test -s sortie/ouvert.txt
       - name: Lobby et partie
         run: |
-          SORTIE="$PWD/sortie" perl -e 'alarm 240; exec @ARGV' "jeu/SKYFALL ARENA.app/Contents/MacOS/SKYFALL ARENA" --windowed --resolution 640x360 --audio-driver Dummy -s "$PWD/SKYFALL_ARENA_MOBILE/outils/essai_mac/vue.gd" 2>&1 | tee sortie/vue.txt
+          SORTIE="$PWD/sortie" perl -e 'alarm 420; exec @ARGV' "jeu/SKYFALL ARENA.app/Contents/MacOS/SKYFALL ARENA" --windowed --resolution 480x270 --audio-driver Dummy -s "$PWD/SKYFALL_ARENA_MOBILE/outils/essai_mac/vue.gd" 2>&1 | tee sortie/vue.txt
           grep -q "ESSAI partie" sortie/vue.txt
       - name: Jeu en ligne à deux
         if: success() || failure()
@@ -55,13 +55,13 @@ jobs:
           grep -q "FIN t=" sortie/a.txt && grep -q "FIN t=" sortie/b.txt
       - name: Résumé
         if: always()
-        run: for f in sortie/*.txt; do echo "::notice title=$(basename $f)::$(grep -aE 'ESSAI|valid|satisfies|arm64|départ|FIN|ECHEC|ERROR|SKYFALL' $f | cut -c1-260 | head -12 | tr '\n' '|')"; done
+        run: for f in sortie/*.txt; do echo "::notice title=$(basename $f)::$(grep -aE 'ESSAI|valid|satisfies|arm64|départ|FIN|ECHEC|ERROR|SKYFALL' $f | cut -c1-260 | head -24 | tr '\n' '|')"; done
       - name: Photos
         if: always()
         run: |
           cd sortie
           for p in *.png; do
-            sips -s format jpeg -s formatOptions 45 --resampleWidth 560 "$p" --out "$p.jpg" >/dev/null 2>&1 && echo "::notice title=photo $p::$(base64 < "$p.jpg" | tr -d '\n')"
+            sips -s format jpeg -s formatOptions 25 --resampleWidth 260 "$p" --out "$p.jpg" >/dev/null 2>&1 && echo "::notice title=photo $p::$(base64 < "$p.jpg" | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v4
         if: always()
